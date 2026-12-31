@@ -2,7 +2,82 @@
 
 Build NES games in **AXIOM** or 6502 assembly. The Windows app combines Studio, the compiler, an assembler and linker, a cartridge builder, an emulator, the Probe debugger, and a gameplay test runner. It also works from PowerShell and exposes a [JSON Lines interface](docs/protocol.md).
 
-This is an engineering preview for Windows x64, focused on NTSC. Emulator checks cover the configurations and inputs exercised. Verify hardware-sensitive code on the intended board before relying on its timing.
+**[Download Preview 1 for Windows x64](https://github.com/RiffRunner/FORGE6502/releases/download/v0.1.0-preview.1/FORGE6502-Windows-x64.zip)** · [First game](docs/start.md) · [AXIOM for AI agents](#why-axiom-is-ai-centric) · [CC65 comparison](#how-many-cpu-cycles-did-the-axiom-port-save)
+
+![Studio editing Startrail in AXIOM, with the game preview, cartridge usage and free RAM beside the source](docs/screenshots/studio-code.png)
+
+This engineering preview focuses on NTSC. Verify hardware-sensitive code on your target board before relying on its timing.
+
+<details>
+<summary><strong>More Studio screenshots</strong> · project picker, tile editor, scene editor and gameplay tests</summary>
+
+| Start a game | Edit an 8×8 tile |
+| --- | --- |
+| [![MMC3 starter and playable example projects](docs/screenshots/home.png)](docs/screenshots/home.png) | [![Editing one of Startrail’s ship tiles and previewing the result](docs/screenshots/studio-tiles.png)](docs/screenshots/studio-tiles.png) |
+| **Paint a background** | **Check gameplay** |
+| [![Startrail’s nametable, tile picker and color groups](docs/screenshots/studio-scene.png)](docs/screenshots/studio-scene.png) | [![A headless test checking ship coordinates, sprites and palette memory](docs/screenshots/studio-tests.png)](docs/screenshots/studio-tests.png) |
+
+</details>
+
+## Why AXIOM is AI-centric
+
+AXIOM lets an AI coding agent write NES hardware constraints directly into the game source. When the agent changes a routine, the compiler can check those constraints again. This gives the agent a concrete way to tell whether an edit still fits the hardware.
+
+For example, the [NES library](stdlib/nes.ax) packs the four directions into the low bits of a controller byte. This small program isolates the operation that extracts them.
+
+```ax
+target nes { mapper = nrom region = ntsc prg = 32KiB chr = 8KiB }
+zp buttons: u8 = 0
+@range(0,15) zp directions: u8 = 0
+
+@cycles(max=32) @clobber(a,flags)
+fn decode_pad() {
+    directions = buttons & $0F
+}
+
+@reset fn boot() {
+    decode_pad()
+    loop {}
+}
+```
+
+Both bytes live in zero page. The result must fit in 0–15, and the routine may change the accumulator and processor flags. Save this as `pad.ax` and run `forge build pad.ax --json`. Preview 1 reports a conservative bound of **14 cycles** for `decode_pad`. Change the budget to `max=4` and the build fails with [E0162](docs/diagnostics.md). An agent can use that result to revise the code without guessing at the cost of the generated 6502 instructions.
+
+The same approach works across an entire game. From the repository root, with `forge` on your path, try these commands.
+
+```powershell
+forge context examples/startrail --compact --max-tokens 1000
+forge build examples/startrail --json
+forge test examples/startrail --headless --json
+```
+
+The agent can recover project context, inspect memory use, then replay [Startrail’s tests](examples/startrail/tests.json) to check player movement and actual sprite memory. For repeated edits, [`forge serve --stdio`](docs/protocol.md) keeps a session open for builds, controller input, stepping and memory inspection. The AI agent runs separately. FORGE6502 works offline without an AI account.
+
+## How many CPU cycles did the AXIOM port save?
+
+In an NTSC MMC3 RPG benchmark, the AXIOM rewrite used **36% fewer CPU cycles for VBlank interrupt work** and **91–92% fewer for ordinary game logic**. These are measurements of one game port. The rewrite also changed the libraries, renderer and interrupt handler, so the results include those improvements.
+
+| CPU cycles, lower is better | CC65 C `-Oirs` | AXIOM `-O2`, stable opcodes | Fewer cycles |
+| --- | ---: | ---: | ---: |
+| Mean interrupt work per VBlank wait, 564 updates | 1,194.4 | 763.5 | 36.08% |
+| Mean game logic outside waits, 563 ordinary updates | 19,927.2 | 1,751.5 | 91.21% |
+| Mean interrupt work per wait, 2,372-update stress run | 1,242.3 | 791.2 | 36.31% |
+| Mean game logic outside waits, same stress run | 19,357.6 | 1,500.2 | 92.25% |
+| Most expensive single interrupt across both runs | 1,555 | 975 | 37.30% |
+
+On the busiest observed interrupt, the port freed **580 CPU cycles**. That gives a game more time for sprite and background transfers during VBlank. The display still runs at the same NTSC refresh rate.
+
+<details>
+<summary>Measurement method, totals and limitations</summary>
+
+Mesen 2.1.1 recorded the original C build and an all-AXIOM port of the active map with the music player idle. The comparison pairs logical updates across the two cartridges. These are historical emulator results from a separate benchmark project. The benchmark ROMs and source are outside this repository.
+
+- Each wait counts all interrupt service from entry through return, including sprite DMA. Five C waits in the stress run required two interrupts. Total service fell from 673,663 to 430,626 cycles in the short run and from 2,946,809 to 1,876,749 in the stress run.
+- Foreground work excludes waits and interrupts. The short run excludes one portal transition from the ordinary update average. Including waits, that transition took 5,467,467 cycles in C and 1,639,706 in AXIOM.
+- An earlier AXIOM port that retained the original native runtime averaged 1,194.3 interrupt cycles per wait versus 1,194.4 in C. Most of the VBlank savings came from changing how the game services interrupts.
+- The original C build and the port matched 560 of 564 pictures and 2,348 of 2,372 stress pictures. The C camera moved one frame ahead of the sprites on the differing frames. A separate C build with corrected camera timing matched all 2,936 pictures. Its timings are excluded from the table.
+
+</details>
 
 ## Games created with FORGE6502 are yours
 
