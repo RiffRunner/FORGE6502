@@ -1,0 +1,209 @@
+// Glass Shift. Push both gems onto the rings. B restarts the puzzle.
+target nes {
+    mapper = nrom
+    prg = 32KiB
+    chr = 8KiB
+    region = ntsc
+    max_zp = 192
+    max_ram = 320
+}
+
+include "std/nes.ax"
+include "std/sprites.ax"
+
+// All patterned tiles and color data come from the two converted PNGs.
+asm {
+    .chr 0
+    .incbin "art/workshop.chr"
+    .chr 0,$1000
+    .incbin "art/actors.chr"
+}
+rom room: [u8; 1024] = incbin("art/workshop.nam")
+rom scenery_colors: [u8; 16] = incbin("art/workshop.pal")
+rom actor_colors: [u8; 16] = incbin("art/actors.pal")
+rom poses: [u8; 168] = incbin("art/actors.meta")
+rom offsets: [u8; 26] = incbin("art/actors.idx")
+
+const LEFT: u8 = $FF
+const RIGHT: u8 = 1
+const UP: u8 = $F0
+const DOWN: u8 = 16
+
+zp worker: u8
+zp ruby: u8
+zp opal: u8
+zp motion: u8
+zp carried: u8
+zp remaining: u8
+zp lit: u8
+zp tick: u8
+zp moves: u8
+zp failures: u8
+zp map_data: ptr8
+
+@nmi
+fn display() {
+    if nes_nmi_begin() { nes_nmi_end() }
+}
+
+fn load_room() {
+    nes_patterns(0,1)
+    local i: u8 = 0
+    while i < 16 {
+        nes_palette(i,scenery_colors[i])
+        nes_palette(i +% 16,actor_colors[i])
+        i +%= 1
+    }
+    // Upload once under forced blank. Use the ROM copy for gameplay.
+    nes_latch = nes_status_port
+    nes_addr_port = $20
+    nes_addr_port = 0
+    map_data = addr(room)
+    repeat 4 {
+        i = 0
+        loop {
+            nes_data_port = map_data[i]
+            i +%= 1
+            if i == 0 { break }
+        }
+        map_data +%= 256
+    }
+}
+
+// A cell packs Y and X in its high and low nibbles. One attribute byte
+// describes four 16x16 cells. 0 = floor, 1 = ring, 2 and 3 = blocked.
+fn terrain(cell: u8) -> u8 {
+    local index: u8 = ((cell >> 2) & $38) | ((cell >> 1) & 7)
+    local kind: u8 = room[960,index]
+    if (cell & $10) != 0 { kind >>= 4 }
+    if (cell & 1) != 0 { kind >>= 2 }
+    return kind & 3
+}
+
+fn restart() {
+    worker = $97
+    ruby = $75
+    opal = $7A
+    motion = 0
+    carried = 0
+    remaining = 0
+    lit = 0
+    tick = 0
+    moves = 0
+}
+
+fn step(delta: u8) {
+    local dest: u8 = worker +% delta
+    if terrain(dest) >= 2 { return }
+    carried = 0
+    if dest == ruby || dest == opal {
+        local next: u8 = dest +% delta
+        if terrain(next) >= 2 || next == ruby || next == opal { return }
+        if dest == ruby {
+            ruby = next
+            carried = 1
+        } else {
+            opal = next
+            carried = 2
+        }
+    }
+    worker = dest
+    motion = delta
+    remaining = 16
+    moves +%= 1
+}
+
+fn advance() {
+    if (nes_pressed1 & NES_B) != 0 {
+        restart()
+        return
+    }
+    tick +%= 1
+    if lit == 3 { return }
+    if remaining == 0 {
+        if (nes_pad1 & NES_LEFT) != 0 {
+            step(LEFT)
+        } else if (nes_pad1 & NES_RIGHT) != 0 {
+            step(RIGHT)
+        } else if (nes_pad1 & NES_UP) != 0 {
+            step(UP)
+        } else if (nes_pad1 & NES_DOWN) != 0 {
+            step(DOWN)
+        }
+    }
+    if remaining != 0 {
+        remaining -%= 2
+        if remaining == 0 {
+            lit = terrain(ruby) | (terrain(opal) << 1)
+        }
+    }
+}
+
+// Each pose has a different byte count. The final offset in .idx is the
+// size of .meta, so the final animation frame uses the same lookup.
+fn draw(pose: u8, x: u8, y: u8) {
+    local i: u8 = pose << 1
+    local first: u16 = u16(ptr8(offsets[i],offsets[i +% 1]))
+    local limit: u16 = u16(ptr8(offsets[i +% 2],offsets[i +% 3]))
+    if !sprites_draw(addr(poses) +% first,limit -% first,i16(x),i16(y)) {
+        failures +%= 1
+    }
+}
+
+fn place(pose: u8, cell: u8, moving: bool) {
+    local x: u8 = cell << 4
+    local y: u8 = cell & $F0
+    if moving {
+        if motion == RIGHT { x -%= remaining }
+        if motion == LEFT { x +%= remaining }
+        if motion == DOWN { y -%= remaining }
+        if motion == UP { y +%= remaining }
+    }
+    draw(pose,x,y)
+}
+
+fn paint() {
+    if !sprites_begin() { failures +%= 1 }
+    local pose: u8 = 0
+    if remaining != 0 {
+        pose = 1 +% ((tick >> 2) & 1)
+    } else if (tick & 63) >= 60 {
+        pose = 3
+    }
+    place(pose,worker,true)
+    local sparkle: u8 = (tick >> 4) & 1
+    place(4 +% sparkle +% ((lit & 1) << 1),ruby,carried == 1)
+    place(4 +% (sparkle ^ 1) +% (lit & 2),opal,carried == 2)
+    if (lit & 1) != 0 { draw(11,93,32) }
+    if (lit & 2) != 0 { draw(11,155,32) }
+    if lit == 3 {
+        draw(8,104,32)
+        draw(9,120,32)
+        draw(10,136,32)
+    }
+    if !sprites_end() { failures +%= 1 }
+}
+
+@reset
+fn start() {
+    nes_boot()
+    failures = 0
+    if !sprites_reset() { failures +%= 1 }
+    label begin_room
+    load_room()
+    label end_room
+    restart()
+    paint()
+    nes_video_on()
+    loop {
+        nes_wait()
+        label ready
+        nes_poll()
+        label move_start
+        advance()
+        label paint_start
+        paint()
+        label paint_end
+        if !nes_publish() { failures +%= 1 }
+    }
+}

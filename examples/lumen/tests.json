@@ -1,0 +1,45 @@
+[
+  {
+    "name": "right moves skiff",
+    "steps": [
+      {
+        "frames": 12
+      },
+      {
+        "expect": "skiff == 120"
+      },
+      {
+        "hold": "right",
+        "frames": 10
+      },
+      {
+        "expect": "skiff == 150"
+      },
+      {
+        "expect": "oam[3] > 120"
+      }
+    ]
+  },
+  {
+    "name": "loss and restart",
+    "steps": [
+      {
+        "frames": 500
+      },
+      {
+        "expect": "state == 2"
+      },
+      {
+        "hold": "a",
+        "frames": 2
+      },
+      {
+        "expect": "state == 0"
+      },
+      {
+        "expect": "missed == 0"
+      }
+    ]
+  }
+]
+

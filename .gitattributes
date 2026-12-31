@@ -1,0 +1,23 @@
+# Stable source and documentation across Windows and Unix checkouts.
+* text=auto eol=lf
+# Preserve the exact bytes of bundled project files and ROM inputs.
+examples/** -text whitespace=cr-at-eol,-blank-at-eof
+stdlib/** -text whitespace=cr-at-eol,-blank-at-eof
+vendor/** -text
+*.ax -text
+*.asm -text
+*.json -text
+*.png binary
+*.chr binary
+*.pal binary
+*.nam binary
+*.map binary
+*.idx binary
+*.meta binary
+*.oam binary
+*.atr binary
+*.bin binary
+*.dat binary
+*.gz binary
+# Preserve third-party license text verbatim, including its whitespace.
+docs/third-party.txt -whitespace

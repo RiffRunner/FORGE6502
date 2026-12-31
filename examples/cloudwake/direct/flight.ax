@@ -1,0 +1,193 @@
+const MAP: u8 = 0
+const FLY: u8 = 1
+const WON: u8 = 2
+const LOST: u8 = 3
+
+zp chart: u8
+zp current: u16
+zp mode: u8
+zp tick: u8
+zp faults: u8
+zp delivered: u8
+ram badges: [u8; 16]
+const flags: [u8; 8] = [1,2,4,8,16,32,64,128]
+zp effect_left: u8
+@access(write) reg pulse_level: u8 = $4000
+@access(write) reg pulse_sweep: u8 = $4001
+@access(write) reg pulse_timer: u8 = $4002
+@access(write) reg pulse_start: u8 = $4003
+@access(write) reg noise_level: u8 = $400C
+@access(write) reg noise_pitch: u8 = $400E
+@access(write) reg noise_start: u8 = $400F
+
+zp x: u8
+zp y: u8
+zp lamp1: u8
+zp lamp2: u8
+zp lamp3: u8
+zp mines: u8
+zp mine_y: u8
+zp mine_x: u8
+zp points: u8
+zp flash: u8
+zp immunity: u8
+zp seconds: u8
+zp pulses: u8
+
+const lane_a: [u8; 8] = [90,107,61,142,108,151,130,81]
+const lane_b: [u8; 8] = [119,61,143,93,70,112,67,139]
+const lane_c: [u8; 8] = [79,144,93,67,134,73,112,67]
+const wave: [u8; 16] = [0,1,2,3,4,4,4,3,2,1,0,0,0,0,0,0]
+
+fn ledger_reset() {
+    delivered = 0
+    effect_left = 0
+    pulse_level = $30
+    noise_level = $30
+    local i: u8 = 0
+    while i < 16 {
+        badges[i] = 0
+        i +%= 1
+    }
+}
+
+fn delivered_here() -> bool {
+    return (badges[chart >> 3] & flags[chart & 7]) != 0
+}
+
+fn award() {
+    if !delivered_here() {
+        local page: u8 = chart >> 3
+        badges[page] = badges[page] | flags[chart & 7]
+        delivered +%= 1
+    }
+    mode = WON
+    glint(82)
+}
+
+// Short effects only. Channel lengths are cut in foreground, with no DMC.
+fn glint(period: u8) {
+    pulse_timer = period
+    pulse_level = $78
+    pulse_start = 0
+    effect_left = 7
+}
+
+fn effects_tick() {
+    if effect_left > 0 {
+        effect_left -%= 1
+        if effect_left == 0 {
+            pulse_level = $30
+            noise_level = $30
+        }
+    }
+}
+
+fn setup() {
+    x = 32
+    y = 88
+    points = 0
+    seconds = 20
+    pulses = 60
+    immunity = 0
+    flash = 0
+    mines = 0
+    mine_x = 218
+    mine_y = 104
+    lamp1 = lane_a[chart & 7]
+    lamp2 = lane_b[(chart +% (chart >> 3)) & 7]
+    lamp3 = lane_c[(chart +% (chart >> 4)) & 7]
+}
+
+fn change(delta: u8) {
+    chart = (chart +% delta) & 127
+    setup()
+    if !landscape() { stop() }
+}
+
+fn controls() {
+    tick +%= 1
+    if mode == MAP {
+        if (nes_pressed1 & (NES_A | NES_START)) != 0 {
+            mode = FLY
+            tick = 0
+            return
+        }
+        if (nes_pressed1 & NES_SELECT) != 0 { change(64) }
+        else {
+            if (nes_pressed1 & NES_RIGHT) != 0 { change(1) }
+            if (nes_pressed1 & NES_LEFT) != 0 { change(127) }
+            if (nes_pressed1 & NES_DOWN) != 0 { change(8) }
+            if (nes_pressed1 & NES_UP) != 0 { change(120) }
+        }
+        return
+    }
+    if (nes_pressed1 & NES_B) != 0 {
+        mode = MAP
+        setup()
+        return
+    }
+    if mode != FLY {
+        if (nes_pressed1 & (NES_A | NES_START)) != 0 {
+            if mode == WON { change(1) }
+            else { setup() }
+            tick = 0
+            mode = FLY
+        }
+        return
+    }
+    local velocity: u8 = 2
+    if (nes_pad1 & NES_A) != 0 { velocity = 4 }
+    if (nes_pad1 & NES_RIGHT) != 0 { x +%= velocity }
+    if (nes_pad1 & NES_LEFT) != 0 { x -%= velocity }
+    if (nes_pad1 & NES_DOWN) != 0 { y +%= velocity }
+    if (nes_pad1 & NES_UP) != 0 { y -%= velocity }
+    if x < 16 { x = 16 }
+    if x > 232 { x = 232 }
+    if y < 60 { y = 60 }
+    if y > 163 { y = 163 }
+    pulses -%= 1
+    if pulses == 0 {
+        seconds -%= 1
+        pulses = 60
+    }
+    if flash > 0 { flash -%= 1 }
+    if immunity > 0 { immunity -%= 1 }
+    if (points & 1) == 0 && touching(72,lamp1) {
+        points |= 1
+        flash = 10
+    }
+    if (points & 2) == 0 && touching(143,lamp2) {
+        points |= 2
+        flash = 10
+    }
+    if (points & 4) == 0 && touching(211,lamp3) {
+        points |= 4
+        flash = 10
+    }
+    if points == 7 {
+        award()
+        return
+    }
+    if flash == 10 { glint(158) }
+    mine_x -%= 2
+    if mine_x < 10 {
+        mine_x = 240
+        mine_y = lane_c[(mines +% chart) & 7]
+        mines +%= 1
+    }
+    if immunity == 0 && touching(mine_x,mine_y) {
+        immunity = 54
+        seconds -|= 3
+        noise_level = $38
+        noise_pitch = $0C
+        noise_start = 0
+        effect_left = 12
+    }
+    if seconds == 0 { mode = LOST }
+}
+
+// Centered hit box. All world coordinates stay inside the screen.
+fn touching(cx: u8, cy: u8) -> bool {
+    return x +% 13 >= cx && x <= cx +% 13 && y +% 9 >= cy && y <= cy +% 9
+}

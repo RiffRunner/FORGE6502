@@ -1,0 +1,17 @@
+[
+  {
+    "name": "D-pad moves the ship",
+    "steps": [
+      {"frames": 24, "max_nmi": 900},
+      {"expect": "player_x == 120"},
+      {"expect": "player_y == 112"},
+      {"frames": 4, "hold": "right"},
+      {"expect": "player_x == 128"},
+      {"frames": 4, "hold": "up"},
+      {"expect": "player_y == 104"},
+      {"frames": 3, "hold": "none"},
+      {"expect": "oam[3] == 128"},
+      {"expect": "oam[0] == 103"}
+    ]
+  }
+]

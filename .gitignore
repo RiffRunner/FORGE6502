@@ -1,0 +1,44 @@
+# Rust output and local development data
+/target/
+**/target/
+*.pdb
+*.rcgu.o
+**/.forge/
+**/build/
+**/__pycache__/
+.vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Distribution packages, private comparison inputs and generated cartridges
+/dist/
+/baseline/
+/benchmarks/
+/private/
+/captures/
+/local-games/
+*.exe
+*.dll
+*.zip
+*.7z
+*.nes
+*.unf
+*.unif
+*.sav
+*.state
+*.dbg
+*.debug.json
+*.map.json
+*.generated.asm
+*.fobj
+*.flib
+
+# Per-machine configuration
+.env
+.env.*
+*.key
+*.pem
+*.pfx
+*.p12

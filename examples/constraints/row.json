@@ -1,0 +1,6 @@
+[{"name":"last row fits","steps":[
+    {"until":"ready","expect_memory":[{"start":759,"bytes":[108,95,32,0,120,95,33,0,128]}]},
+    {"expect":"shadow[0] == 90"},
+    {"expect":"cpu.sp == 255"},
+    {"soft_reset":true,"expect":"shadow[255] == 128"}
+]}]

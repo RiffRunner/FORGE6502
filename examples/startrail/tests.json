@@ -1,0 +1,95 @@
+[
+  {
+    "name": "Cold boot, two animation poses and a safe NMI budget",
+    "steps": [
+      {"until":"ready"},
+      {"expect":"stars == 0"},
+      {"expect":"won == 0"},
+      {"expect":"nes_pending == 0"},
+      {"expect":"ship_x == 120"},
+      {"expect":"ship_y == 112"},
+      {"expect":"oam[0] == 111"},
+      {"expect":"oam[1] == 1"},
+      {"expect":"oam[3] == 120"},
+      {"expect":"oam[49] == 9"},
+      {"expect":"oam[74] == 3"},
+      {"expect":"oam[149] == 5"},
+      {"expect":"ppu[$3F12] == $2C"},
+      {"frames":4,"until":"ready"},
+      {"expect":"oam[149] == 6"},
+      {"expect":"oam[1] == 1"},
+      {"frames":4,"until":"ready"},
+      {"expect":"oam[149] == 5"},
+      {"frames":128,"max_nmi":1800,"no_late_ppu":true,"min_sp":208},
+      {"expect":"cpu.halted == false"}
+    ]
+  },
+  {
+    "name": "Cruise, boost, simultaneous directions and boundary stops",
+    "steps": [
+      {"until":"ready"},
+      {"hold":"right","until":"sent"},
+      {"expect":"ship_x == 122"},
+      {"expect":"nes_pending == 1"},
+      {"expect":"oam[3] == 120"},
+      {"until":"ready"},
+      {"expect":"oam[3] == 122"},
+      {"hold":"a+right","frames":2,"until":"ready"},
+      {"expect":"oam[149] == 7"},
+      {"expect":"ship_x == 130"},
+      {"hold":"left+right","frames":3,"until":"ready"},
+      {"expect":"ship_x == 130"},
+      {"hold":"a+left","frames":35,"until":"ready"},
+      {"expect":"ship_x == 16"},
+      {"hold":"a+right","frames":60,"until":"ready"},
+      {"expect":"ship_x == 224"}
+    ]
+  },
+  {
+    "name": "A close pass through the top drone returns the ship to center",
+    "steps": [
+      {"until":"ready"},
+      {"frames":96,"until":"ready"},
+      {"expect":"drone_x == 112"},
+      {"hold":"up","frames":11,"until":"ready"},
+      {"expect":"ship_x == 120"},
+      {"expect":"ship_y == 112"},
+      {"expect":"shield == 48"},
+      {"frames":48,"until":"ready"},
+      {"expect":"shield == 0"}
+    ]
+  },
+  {
+    "name": "Collect all six stars, win and start another flight",
+    "steps": [
+      {"until":"ready"},
+      {"hold":"up+a","frames":16,"until":"ready"},
+      {"expect":"ship_y == 48"},
+      {"expect":"stars == 1"},
+      {"expect":"oam[52] == 255"},
+      {"expect":"oam[74] == 1"},
+      {"hold":"left+a","frames":24,"until":"ready"},
+      {"expect":"stars == 2"},
+      {"hold":"right+a","frames":48,"until":"ready"},
+      {"expect":"stars == 3"},
+      {"expect":"ship_x == 216"},
+      {"hold":"down+a","frames":32,"until":"ready"},
+      {"expect":"stars == 4"},
+      {"hold":"left+a","frames":48,"until":"ready","max_nmi":1800,"no_late_ppu":true,"min_sp":208},
+      {"expect":"stars == 6"},
+      {"expect":"won == 1"},
+      {"expect":"oam[97] == 56"},
+      {"expect":"oam[125] == 58"},
+      {"expect":"oam[16] == 255"},
+      {"hold":"start","until":"sent"},
+      {"until":"ready"},
+      {"expect":"won == 0"},
+      {"expect":"stars == 0"},
+      {"expect":"shield == 0"},
+      {"expect":"ship_y == 112"},
+      {"expect":"oam[96] == 255"},
+      {"expect":"oam[48] == 51"},
+      {"expect":"cpu.halted == false"}
+    ]
+  }
+]

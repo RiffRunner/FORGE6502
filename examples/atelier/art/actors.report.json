@@ -1,0 +1,233 @@
+{
+  "chr_bytes": 448,
+  "chr_free_tiles": 228,
+  "chr_load_address": 4096,
+  "empty_sprites_skipped": 9,
+  "files": [
+    {
+      "bytes": 448,
+      "file": "actors.chr"
+    },
+    {
+      "bytes": 26,
+      "file": "actors.idx"
+    },
+    {
+      "bytes": 168,
+      "file": "actors.meta"
+    },
+    {
+      "bytes": 3072,
+      "file": "actors.oam"
+    },
+    {
+      "bytes": 16,
+      "file": "actors.pal"
+    }
+  ],
+  "flipped_reuses": 0,
+  "height": 48,
+  "kind": "png",
+  "mode": "sprite",
+  "palette_address": 16144,
+  "palette_bytes": 16,
+  "palette_colors": [
+    [
+      15,
+      12,
+      44,
+      48
+    ],
+    [
+      15,
+      21,
+      37,
+      48
+    ],
+    [
+      15,
+      27,
+      43,
+      48
+    ]
+  ],
+  "palette_method": "explicit",
+  "palette_remapped_pixels": 0,
+  "palette_search_nodes": 0,
+  "palette_usage": [
+    22,
+    8,
+    9,
+    0
+  ],
+  "pattern_address": 4096,
+  "payload_bytes": 3730,
+  "ram_bytes": 256,
+  "reused_units": 11,
+  "rom_bytes": 658,
+  "source_bytes": 1149,
+  "source_tiles": 48,
+  "sprites": {
+    "columns": 4,
+    "frame_count": 12,
+    "frame_height": 16,
+    "frame_width": 16,
+    "frames": [
+      {
+        "first_overflow_scanline": null,
+        "frame": 0,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 0,
+        "oam_bytes": 256,
+        "oam_offset": 0,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 1,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 17,
+        "oam_bytes": 256,
+        "oam_offset": 256,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 2,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 34,
+        "oam_bytes": 256,
+        "oam_offset": 512,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 3,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 51,
+        "oam_bytes": 256,
+        "oam_offset": 768,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 4,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 68,
+        "oam_bytes": 256,
+        "oam_offset": 1024,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 5,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 85,
+        "oam_bytes": 256,
+        "oam_offset": 1280,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 6,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 102,
+        "oam_bytes": 256,
+        "oam_offset": 1536,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 7,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 17,
+        "meta_offset": 119,
+        "oam_bytes": 256,
+        "oam_offset": 1792,
+        "sprite_count": 4,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 8,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 9,
+        "meta_offset": 136,
+        "oam_bytes": 256,
+        "oam_offset": 2048,
+        "sprite_count": 2,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 9,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 9,
+        "meta_offset": 145,
+        "oam_bytes": 256,
+        "oam_offset": 2304,
+        "sprite_count": 2,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 10,
+        "max_sprites_per_scanline": 2,
+        "meta_bytes": 9,
+        "meta_offset": 154,
+        "oam_bytes": 256,
+        "oam_offset": 2560,
+        "sprite_count": 2,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      },
+      {
+        "first_overflow_scanline": null,
+        "frame": 11,
+        "max_sprites_per_scanline": 1,
+        "meta_bytes": 5,
+        "meta_offset": 163,
+        "oam_bytes": 256,
+        "oam_offset": 2816,
+        "sprite_count": 1,
+        "sprite_height": 8,
+        "unused_oam_fill": 0
+      }
+    ],
+    "index_bytes": 26,
+    "max_sprite_count": 4,
+    "max_sprites_per_scanline": 2,
+    "meta_bytes": 168,
+    "oam_bytes": 3072,
+    "rows": 3
+  },
+  "table": 1,
+  "tile_base": 0,
+  "unique_tiles": 28,
+  "version": 1,
+  "width": 64
+}

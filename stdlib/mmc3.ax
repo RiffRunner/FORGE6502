@@ -1,0 +1,104 @@
+// Standard MMC3, PRG mode 0 and CHR mode 0. Place all calls in fixed code.
+// Use the dedicated NMI variant for CHR changes in the interrupt handler.
+@access(write) reg mmc3_select_port: u8 = $8000
+@access(write) reg mmc3_data_port: u8 = $8001
+@access(write) reg mmc3_mirror_port: u8 = $A000
+@access(write) reg mmc3_ram_port: u8 = $A001
+@access(write) reg mmc3_irq_disable_port: u8 = $E000
+
+zp mmc3_selector: u8
+zp mmc3_bank_8000: u8
+zp mmc3_bank_a000: u8
+zp mmc3_prg_count: u8
+zp mmc3_chr_count: u16
+
+// Supply the actual cartridge sizes in 8 KiB PRG and 1 KiB CHR units.
+// On success R6 and R7 map banks 0 and 1. The first 8 KiB of CHR is linear.
+@mask_irq
+fn mmc3_init(mmc3_prg_units: u8, mmc3_chr_units: u16) -> bool {
+    if mmc3_prg_units < 4 || mmc3_prg_units > 64 { return false }
+    if (mmc3_prg_units & (mmc3_prg_units -% 1)) != 0 { return false }
+    if mmc3_chr_units < 8 || mmc3_chr_units > 256 { return false }
+    if (mmc3_chr_units & (mmc3_chr_units -% 1)) != 0 { return false }
+    mmc3_irq_disable_port = 0
+    mmc3_prg_count = mmc3_prg_units
+    mmc3_chr_count = mmc3_chr_units
+    mmc3_selector = 6
+    mmc3_prg_8000(0)
+    mmc3_prg_a000(1)
+    mmc3_chr(0, 0)
+    mmc3_chr(1, 2)
+    mmc3_chr(2, 4)
+    mmc3_chr(3, 5)
+    mmc3_chr(4, 6)
+    mmc3_chr(5, 7)
+    return true
+}
+
+// Record the selector BEFORE writing hardware. If NMI interrupts the pair,
+// it restores this selector before the pending write to $8001 can resume.
+// At rest, the selector always addresses register 6.
+@mask_irq
+@reads(mmc3_prg_count)
+@writes(mmc3_selector,mmc3_select_port,mmc3_data_port,mmc3_bank_8000)
+fn mmc3_prg_8000(mmc3_page: u8) -> bool {
+    if mmc3_page >= mmc3_prg_count { return false }
+    mmc3_selector = 6
+    mmc3_select_port = 6
+    mmc3_data_port = mmc3_page
+    mmc3_bank_8000 = mmc3_page
+    return true
+}
+
+@mask_irq
+@reads(mmc3_prg_count)
+@writes(mmc3_selector,mmc3_select_port,mmc3_data_port,mmc3_bank_a000)
+fn mmc3_prg_a000(mmc3_page: u8) -> bool {
+    if mmc3_page >= mmc3_prg_count { return false }
+    mmc3_selector = 7
+    mmc3_select_port = 7
+    mmc3_data_port = mmc3_page
+    mmc3_bank_a000 = mmc3_page
+    mmc3_selector = 6
+    mmc3_select_port = 6
+    return true
+}
+
+@mask_irq
+@reads(mmc3_chr_count)
+@writes(mmc3_selector,mmc3_select_port,mmc3_data_port)
+fn mmc3_chr(mmc3_slot: u8, mmc3_page: u8) -> bool {
+    if mmc3_slot >= 6 || u16(mmc3_page) >= mmc3_chr_count { return false }
+    if mmc3_slot < 2 && (mmc3_page & 1) != 0 { return false }
+    mmc3_selector = mmc3_slot
+    mmc3_select_port = mmc3_slot
+    mmc3_data_port = mmc3_page
+    mmc3_selector = 6
+    mmc3_select_port = 6
+    return true
+}
+
+// Disjoint parameters and scratch from the foreground variants.
+@reads(mmc3_chr_count,mmc3_selector)
+@writes(mmc3_select_port,mmc3_data_port)
+fn mmc3_nmi_chr(mmc3_slot: u8, mmc3_page: u8) -> bool {
+    if mmc3_slot >= 6 || u16(mmc3_page) >= mmc3_chr_count { return false }
+    if mmc3_slot < 2 && (mmc3_page & 1) != 0 { return false }
+    mmc3_select_port = mmc3_slot
+    mmc3_data_port = mmc3_page
+    mmc3_select_port = mmc3_selector
+    return true
+}
+
+// For standard boards with mapper-controlled CIRAM and 8 KiB PRG RAM.
+fn mmc3_horizontal(mmc3_enabled: bool) {
+    if mmc3_enabled { mmc3_mirror_port = 1 } else { mmc3_mirror_port = 0 }
+}
+
+fn mmc3_ram_enable(mmc3_writable: bool) {
+    if mmc3_writable { mmc3_ram_port = $80 } else { mmc3_ram_port = $C0 }
+}
+
+fn mmc3_ram_disable() {
+    mmc3_ram_port = 0
+}

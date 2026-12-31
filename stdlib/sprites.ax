@@ -1,0 +1,219 @@
+// Foreground sprite builder. Include std/nes.ax first.
+// sprites_reset after nes_boot, then begin -> put/draw -> end -> publish.
+// The builder owns the whole OAM page. Keep all data in mapped PRG ROM.
+assert len(nes_oam) == 256
+const SPRITES_LIMIT: u8 = 64
+const SPRITES_SCANLINE: u8 = 8
+
+zp sprites_used: u8
+zp sprites_previous: u8
+zp sprites_active: u8
+zp sprites_left: u8
+zp sprites_low_x: u8
+zp sprites_low_y: u8
+
+@only(foreground)
+fn sprites_reset() -> bool {
+    if nes_pending != 0 { return false }
+    // On the first end, hide every unused slot regardless of old contents.
+    sprites_previous = SPRITES_LIMIT
+    sprites_used = 0
+    sprites_active = 0
+    return true
+}
+
+@only(foreground)
+fn sprites_begin() -> bool {
+    if nes_pending != 0 || sprites_active != 0 || sprites_previous > SPRITES_LIMIT { return false }
+    sprites_used = 0
+    sprites_active = 1
+    return true
+}
+
+// Off-screen top-left positions are successful skips. No hardware wrapping.
+@only(foreground)
+fn sprites_put(sprites_x: i16, sprites_y: i16, sprites_tile: u8, sprites_attr: u8) -> bool {
+    if nes_pending != 0 || sprites_active != 1 || sprites_used >= SPRITES_LIMIT { return false }
+    if hi(sprites_x) != 0 || hi(sprites_y) != 0 || u8(sprites_y) == 0 || u8(sprites_y) >= 240 { return true }
+    asm {
+        lda sprites_used
+        asl a
+        asl a
+        tax
+        lda sprites_put_sprites_y
+        sec
+        sbc #1
+        sta nes_oam,x
+        lda sprites_put_sprites_tile
+        sta nes_oam+1,x
+        lda sprites_put_sprites_attr
+        and #$e3
+        sta nes_oam+2,x
+        lda sprites_put_sprites_x
+        sta nes_oam+3,x
+    }
+    sprites_used +%= 1
+    return true
+}
+
+// forge assets .meta format: count, then count * (i8 dx, i8 dy, tile, attr).
+// Reserve worst-case capacity before touching OAM. Clipped parts consume no
+// slots. The caller supplies the actual byte length and keeps the ROM mapped.
+@only(foreground)
+fn sprites_draw(sprites_data: ptr8, sprites_size: u16, sprites_x: i16, sprites_y: i16) -> bool {
+    if nes_pending != 0 || sprites_active != 1 || sprites_used > SPRITES_LIMIT { return false }
+    if sprites_size == 0 || sprites_size > 257 || hi(sprites_data) < $80 { return false }
+    // Up to 257 bytes fit from $FEFF. On the last page, size 256 fits
+    // only from $FF00, and a nonzero low length leaves 256-length bytes.
+    if hi(sprites_data) == $FF && (sprites_size == 257 || u8(sprites_data) > 0 -% u8(sprites_size)) { return false }
+    sprites_left = sprites_data[0]
+    if sprites_left > SPRITES_LIMIT || sprites_left +% sprites_used > SPRITES_LIMIT { return false }
+    if sprites_left == SPRITES_LIMIT {
+        if sprites_size != 257 { return false }
+    } else {
+        if hi(sprites_size) != 0 || u8(sprites_size) != ((sprites_left << 2) | 1) { return false }
+    }
+    if sprites_left == 0 { return true }
+    // The last attribute of a full 64-part sheet is at data + 256.
+    // Advance beyond the count so Y indexes 0..255 without wrapping early.
+    sprites_data +%= 1
+    sprites_y -%= 1
+    asm {
+        lda sprites_used
+        asl a
+        asl a
+        tax
+        ldy #0
+sprites_part:
+        ; Sign-extend each delta. Only a zero high byte can be visible.
+        lda (sprites_draw_sprites_data),y
+        bpl sprites_positive_x
+        clc
+        adc sprites_draw_sprites_x
+        sta sprites_low_x
+        lda sprites_draw_sprites_x+1
+        adc #$ff
+        bne sprites_skip_x
+        beq sprites_read_y
+sprites_positive_x:
+        clc
+        adc sprites_draw_sprites_x
+        sta sprites_low_x
+        lda sprites_draw_sprites_x+1
+        adc #0
+        bne sprites_skip_x
+sprites_read_y:
+        iny
+        lda (sprites_draw_sprites_data),y
+        bpl sprites_positive_y
+        clc
+        adc sprites_draw_sprites_y
+        sta sprites_low_y
+        lda sprites_draw_sprites_y+1
+        adc #$ff
+        bne sprites_skip_y
+        beq sprites_test_y
+sprites_positive_y:
+        clc
+        adc sprites_draw_sprites_y
+        sta sprites_low_y
+        lda sprites_draw_sprites_y+1
+        adc #0
+        bne sprites_skip_y
+sprites_test_y:
+        lda sprites_low_y
+        cmp #239
+        bcs sprites_skip_y
+        sta nes_oam,x
+        iny
+        lda (sprites_draw_sprites_data),y
+        sta nes_oam+1,x
+        iny
+        lda (sprites_draw_sprites_data),y
+        and #$e3
+        sta nes_oam+2,x
+        lda sprites_low_x
+        sta nes_oam+3,x
+        inc sprites_used
+        inx
+        inx
+        inx
+        inx
+        iny
+        dec sprites_left
+        bne sprites_part
+        jmp sprites_done
+sprites_skip_x:
+        iny
+sprites_skip_y:
+        iny
+        iny
+        iny
+        dec sprites_left
+        bne sprites_part
+sprites_done:
+    }
+    return true
+}
+
+@only(foreground)
+fn sprites_end() -> bool {
+    if nes_pending != 0 || sprites_active != 1 || sprites_used > SPRITES_LIMIT { return false }
+    if sprites_used < sprites_previous {
+        // Only stale Y needs to change. End byte 0 means exactly 64 slots.
+        sprites_left = sprites_previous << 2
+        asm {
+            lda sprites_used
+            asl a
+            asl a
+            tax
+            lda #$ff
+sprites_hide:
+            sta nes_oam,x
+            inx
+            inx
+            inx
+            inx
+            cpx sprites_left
+            bne sprites_hide
+        }
+    }
+    sprites_previous = sprites_used
+    sprites_active = 0
+    return true
+}
+
+// Count candidates in the current prefix. Counts above eight are possible.
+// This diagnostic is linear in sprites_used. No automatic sorting or flicker.
+@only(foreground)
+fn sprites_on_line(sprites_line: u8) -> u8 {
+    if sprites_line == 0 || sprites_line >= 240 || sprites_used > SPRITES_LIMIT { return 0 }
+    local sprites_total: u8 = 0
+    local sprites_height: u8 = 8
+    if (nes_ctrl & $20) != 0 { sprites_height = 16 }
+    local sprites_slot: u8 = 0
+    while sprites_slot < sprites_used {
+        local sprites_top: u8 = nes_oam[sprites_slot << 2] +% 1
+        if sprites_top != 0 && sprites_line >= sprites_top && sprites_line -% sprites_top < sprites_height {
+            sprites_total +%= 1
+        }
+        sprites_slot +%= 1
+    }
+    return sprites_total
+}
+
+// Signed world-space half-open boxes. Empty boxes and touching edges miss.
+// Subtract the smaller signed coordinate from the larger and interpret the
+// result as an unsigned distance. This handles -32768 to 32767 exactly.
+@only(foreground)
+fn sprites_overlap(sprites_ax: i16, sprites_ay: i16, sprites_aw: u8, sprites_ah: u8,
+                   sprites_bx: i16, sprites_by: i16, sprites_bw: u8, sprites_bh: u8) -> bool {
+    if sprites_aw == 0 || sprites_ah == 0 || sprites_bw == 0 || sprites_bh == 0 { return false }
+    if sprites_ax < sprites_bx {
+        if u16(sprites_bx -% sprites_ax) >= u16(sprites_aw) { return false }
+    } else {
+        if u16(sprites_ax -% sprites_bx) >= u16(sprites_bw) { return false }
+    }
+    if sprites_ay < sprites_by { return u16(sprites_by -% sprites_ay) < u16(sprites_ah) }
+    return u16(sprites_ay -% sprites_by) < u16(sprites_bh)
+}

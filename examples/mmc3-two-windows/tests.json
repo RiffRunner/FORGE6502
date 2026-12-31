@@ -1,0 +1,74 @@
+[
+  {
+    "name": "Reset selects two independent windows and two fixed banks",
+    "steps": [
+      {"frames": 32, "max_nmi": 900, "min_vblank_dots": 120},
+      {"expect": "bank[$8000] == 0"},
+      {"expect": "bank[$A000] == 1"},
+      {"expect": "bank[$C000] == 62"},
+      {"expect": "bank[$E000] == 63"},
+      {"expect": "ram[$8000] == 2"},
+      {"expect": "ram[$A000] == 0"},
+      {"expect": "chr_bank[$0000] == 0"},
+      {"expect": "chr_bank[$1FFF] == 7"},
+      {"expect": "player_x == 120"},
+      {"expect": "speed == 2"},
+      {"expect": "color == 0"}
+    ]
+  },
+  {
+    "name": "A changes speed without changing color, B changes color without changing speed",
+    "steps": [
+      {"frames": 32},
+      {"hold": "right", "frames": 4},
+      {"expect": "player_x == 128"},
+      {"hold": "a+right", "frames": 4},
+      {"expect": "player_x == 144"},
+      {"expect": "bank[$8000] == 60"},
+      {"expect": "bank[$A000] == 1"},
+      {"expect": "ram[$8000] == 4"},
+      {"expect": "speed == 4"},
+      {"expect": "color == 0"},
+      {"hold": "b", "frames": 4},
+      {"expect": "bank[$8000] == 60"},
+      {"expect": "bank[$A000] == 61"},
+      {"expect": "ram[$A000] == 1"},
+      {"expect": "speed == 4"},
+      {"expect": "color == 1"},
+      {"expect": "oam[2] == 1"},
+      {"hold": "a", "frames": 4},
+      {"expect": "bank[$8000] == 0"},
+      {"expect": "bank[$A000] == 61"},
+      {"expect": "speed == 2"},
+      {"expect": "color == 1"},
+      {"hold": "b", "frames": 4},
+      {"expect": "bank[$8000] == 0"},
+      {"expect": "bank[$A000] == 1"},
+      {"expect": "oam[2] == 0"},
+      {"expect": "bank[$C000] == 62"},
+      {"expect": "bank[$E000] == 63"},
+      {"expect": "cpu.halted == false"}
+    ]
+  },
+  {
+    "name": "Press both, keep holding, release and restore both",
+    "steps": [
+      {"frames": 32},
+      {"hold": "a+b", "frames": 12, "min_vblank_dots": 120},
+      {"expect": "bank[$8000] == 60"},
+      {"expect": "bank[$A000] == 61"},
+      {"expect": "mmc3_bank_8000 == 60"},
+      {"expect": "mmc3_bank_a000 == 61"},
+      {"expect": "oam[2] == 1"},
+      {"expect": "speed == 4"},
+      {"hold": "none", "frames": 2},
+      {"hold": "a+b", "frames": 4},
+      {"expect": "bank[$8000] == 0"},
+      {"expect": "bank[$A000] == 1"},
+      {"expect": "speed == 2"},
+      {"expect": "color == 0"},
+      {"expect": "oam[2] == 0"},
+      {"expect": "cpu.halted == false"}
+    ]
+  }
+]

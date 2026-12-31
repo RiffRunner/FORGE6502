@@ -1,0 +1,9 @@
+{
+  "prefix": "vista",
+  "mmc3_rom": {
+    "path": "art",
+    "prg_kib": 512,
+    "chr_kib": 256,
+    "context": "nmi"
+  }
+}

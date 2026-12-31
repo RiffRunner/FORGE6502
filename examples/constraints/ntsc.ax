@@ -1,0 +1,33 @@
+// A zero bit stream keeps the DMC output at the bottom of its range.
+// Fast repeating fetches exercise contention with the 256-byte OAM transfer.
+target nes { mapper=nrom region=ntsc prg=32KiB chr=8KiB }
+include "std/nes.ax"
+
+@access(write) reg dac: u8 = $4011
+@access(write) reg sample_start: u8 = $4012
+@access(write) reg sample_length: u8 = $4013
+
+@reset fn boot() {
+    nes_boot()
+    dac = 0
+    sample_start = 0
+    sample_length = 0
+    nes_dmc_port = $4F
+    nes_channels_port = $10
+    nes_ctrl_port = $80
+    loop {}
+}
+
+// The static bound includes vector entry, the worst ordinary OAM stall
+// and RTI. Allow 32 further CPU cycles for entry delay and DMC steals.
+@nmi @bank(0) @at($9000) @vblank(reserve=32)
+fn upload() {
+    nes_oam_addr_port = 0
+    nes_dma_port = 2
+    nes_mask_port = 0
+}
+
+asm {
+    .bank 0, $C000
+    .byte 0
+}

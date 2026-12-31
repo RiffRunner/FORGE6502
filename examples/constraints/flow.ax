@@ -1,0 +1,57 @@
+// A two-axis input mixer. Only published and sampled are shared with NMI.
+target nes { mapper = nrom }
+
+@at($0300) ram east: u8 = 37
+@at($10) zp south: u8 = 9
+@at($11) zp origin: u8
+@at($12) zp left: u8
+@at($13) zp right: u8
+@at($14) zp tilt: u8
+@at($15) zp bias: u8
+@at($16) zp correction: u8
+@at($17) zp published: u8
+@at($18) zp sampled: u8
+
+@reads(published) @writes(sampled)
+@nmi fn latch() {
+    sampled = published
+}
+
+@noinline fn adjust() {
+    correction = south >> 1
+}
+
+@noinline fn compute_bias() {
+    if south != 9 {
+        bias = south
+        return;
+    }
+    bias = south +% 1
+}
+
+@reads(east,south,origin,left,right,tilt,bias,correction)
+@writes(origin,left,right,tilt,bias,correction,published)
+@noalias(east,south,origin,left,right,tilt,bias,correction,published,sampled)
+@noinline @cycles(max=240)
+fn calculate() {
+    origin = east
+    left = (east +% south) ^ $55
+    right = (south +% east) ^ $55
+    match east {
+        case 37 { tilt = east +% 4 }
+        case 0 { tilt = east | 1 }
+        else { tilt = 41 }
+    }
+    correction = 255
+    compute_bias()
+    adjust()
+    published = right +% tilt +% bias +% correction
+}
+
+@reset
+fn boot() {
+    label begin_update
+    calculate()
+    label end_update
+    loop {}
+}

@@ -1,0 +1,81 @@
+{
+  "chr_bytes": 2272,
+  "chr_free_tiles": 114,
+  "chr_load_address": 0,
+  "empty_sprites_skipped": 0,
+  "files": [
+    {
+      "bytes": 64,
+      "file": "workshop.atr"
+    },
+    {
+      "bytes": 2272,
+      "file": "workshop.chr"
+    },
+    {
+      "bytes": 960,
+      "file": "workshop.map"
+    },
+    {
+      "bytes": 1024,
+      "file": "workshop.nam"
+    },
+    {
+      "bytes": 16,
+      "file": "workshop.pal"
+    }
+  ],
+  "flipped_reuses": 0,
+  "height": 240,
+  "kind": "png",
+  "mode": "background",
+  "palette_address": 16128,
+  "palette_bytes": 16,
+  "palette_colors": [
+    [
+      15,
+      12,
+      28,
+      44
+    ],
+    [
+      15,
+      12,
+      42,
+      58
+    ],
+    [
+      15,
+      7,
+      23,
+      39
+    ],
+    [
+      15,
+      2,
+      34,
+      48
+    ]
+  ],
+  "palette_method": "explicit",
+  "palette_remapped_pixels": 0,
+  "palette_search_nodes": 0,
+  "palette_usage": [
+    436,
+    8,
+    240,
+    276
+  ],
+  "pattern_address": 0,
+  "payload_bytes": 4336,
+  "ram_bytes": 0,
+  "reused_units": 818,
+  "rom_bytes": 3312,
+  "source_bytes": 10681,
+  "source_tiles": 960,
+  "table": 0,
+  "tile_base": 0,
+  "unique_tiles": 142,
+  "version": 1,
+  "width": 256
+}

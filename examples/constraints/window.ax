@@ -1,0 +1,25 @@
+// Each element of a column-major world is world[column * 64 + row].
+// A two-part subscript folds the column into the CPU operand.
+target nes {
+    mapper = nrom
+    battery = true
+}
+@at($6000) sram world: [u8; 4096]
+@range(0,63) zp row: u8 = 63
+zp seed: u8 = 170
+zp result: u8
+
+@opt(speed) @stack(max=0) @cycles(max=850)
+fn fill_row() {
+    repeat 64 as column {
+        world[u16(column) << 6, row] = seed ^ column
+    }
+}
+
+@reset fn main() {
+    label begin
+    fill_row()
+    result = world[4032, row]
+    label ready
+    loop {}
+}

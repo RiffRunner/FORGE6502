@@ -1,0 +1,71 @@
+// Headless transfer test. All three service variants run these same inputs.
+target nes { mapper = nrom prg = 32KiB chr = 8KiB region = ntsc mirroring = vertical }
+include "std/nes.ax"
+include "std/vram.ax"
+include "std/frame.ax"
+
+const page_hi: [u8; 12] = [$20,$20,$21,$22,$23,$23,$24,$25,$26,$27,$27,$20]
+const page_lo: [u8; 12] = [$00,$FF,$FE,$7F,$BF,$FF,$02,$FF,$BA,$C1,$FF,$00]
+zp test_index: u8
+zp size: u8
+zp i: u8
+zp failures: u8
+zp before: u8
+
+@reset
+fn start() {
+    nes_boot()
+    vram_reset()
+    nes_layers(0)
+    nes_fill($2000, 0, 1024)
+    nes_fill($2400, 0, 1024)
+    failures = 0
+    test_index = 0
+    while test_index < 15 {
+        size = test_index
+        if test_index == 14 { size = 255 }
+        vram_read = $EE
+        if size <= VRAM_LIMIT {
+            i = 0
+            while i < size {
+                if !vram_put(u16(ptr8(page_lo[i], page_hi[i])), $10 +% size +% i) {
+                    failures +%= 1
+                }
+                i +%= 1
+            }
+        } else {
+            // Deliberate invalid counts. Leave valid address bytes in RAM.
+            vram_count = size
+        }
+        nes_sprite(0, 32 +% test_index, 24, 1, 0)
+        nes_scroll(u16(test_index) +% 256, u16(test_index) +% 240)
+        if test_index == 0 { nes_video_on() } else { nes_publish() }
+        nes_wait()
+        if vram_count != 0 || nes_pending != 0 { failures +%= 1 }
+        if size <= VRAM_LIMIT {
+            if vram_read != size { failures +%= 1 }
+        } else {
+            if vram_read != $EE { failures +%= 1 }
+        }
+        test_index +%= 1
+    }
+
+    // Leave one command and a changed sprite unpublished for an entire NMI.
+    vram_put($2407, $77)
+    nes_sprite(0, 72, 24, 1, 0)
+    before = nes_frame
+    while before == nes_frame {}
+    if vram_count != 1 || vram_read != $EE { failures +%= 1 }
+    label idle_checked
+    test_index +%= 1
+    if !nes_video_off() { failures +%= 1 }
+    if nes_running != 0 || vram_count != 0 || vram_read != 1 { failures +%= 1 }
+    label stopped
+    test_index +%= 1
+    nes_layers($1E)
+    nes_scroll(0, 0)
+    if !nes_video_on() { failures +%= 1 }
+    nes_wait()
+    label frame_done
+    loop {}
+}

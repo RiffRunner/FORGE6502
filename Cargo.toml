@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/*"]
+exclude = ["vendor/tetanes-core"]
+resolver = "3"
+
+[workspace.package]
+# Covers the original Rust tools. See LICENSING.md for embedded game materials.
+license = "MIT"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

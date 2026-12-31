@@ -1,0 +1,82 @@
+// Include std/nes.ax first. The foreground constructs complete commands.
+// Only vram_flush consumes them, between nes_nmi_begin and nes_nmi_end.
+const VRAM_LIMIT: u8 = 12
+@page ram vram_high: [u8; 12]
+@page ram vram_low: [u8; 12]
+@page ram vram_byte: [u8; 12]
+zp vram_count: u8
+zp vram_read: u8
+zp vram_source_index: u8
+assert len(vram_high) == u16(VRAM_LIMIT)
+assert len(vram_low) == u16(VRAM_LIMIT)
+assert len(vram_byte) == u16(VRAM_LIMIT)
+
+fn vram_reset() -> bool {
+    if nes_pending != 0 { return false }
+    vram_count = 0
+    return true
+}
+
+// A single nametable or attribute byte. Reject palette and CHR addresses.
+fn vram_put(vram_to: u16, vram_value: u8) -> bool {
+    if nes_pending != 0 || vram_count >= VRAM_LIMIT { return false }
+    if vram_to < $2000 || vram_to >= $3000 { return false }
+    vram_high[vram_count] = hi(vram_to)
+    vram_low[vram_count] = u8(vram_to)
+    vram_byte[vram_count] = vram_value
+    vram_count +%= 1
+    return true
+}
+
+// Copy a horizontal row or a vertical column of currently mapped ROM.
+// The bank can change after this returns. No PRG pointers reach NMI.
+fn vram_copy(vram_to: u16, vram_from: ptr8, vram_size: u8, vram_down: bool) -> bool {
+    if nes_pending != 0 || vram_size == 0 || vram_size > VRAM_LIMIT { return false }
+    if vram_count > VRAM_LIMIT -% vram_size { return false }
+    if u16(vram_from) < $8000 { return false }
+    if (u16(vram_from) & $1FFF) +% u16(vram_size) > $2000 { return false }
+    if vram_to < $2000 || vram_to >= $3000 { return false }
+    if (vram_to & $03FF) >= 960 { return false }
+    if vram_down {
+        if (vram_to & $03FF) +% (u16(vram_size -% 1) << 5) >= 960 { return false }
+    } else {
+        if (u8(vram_to) & 31) +% vram_size > 32 { return false }
+    }
+    vram_source_index = 0
+    while vram_source_index < vram_size {
+        vram_put(vram_to, vram_from[vram_source_index])
+        if vram_down { vram_to +%= 32 } else { vram_to +%= 1 }
+        vram_source_index +%= 1
+    }
+    return true
+}
+
+// Four tiles laid out as a 2 x 2 square in both nametable and pattern table.
+// Validate the entire group before appending any bytes.
+fn vram_metatile(vram_to: u16, vram_tile: u8) -> bool {
+    if nes_pending != 0 || vram_count > VRAM_LIMIT -% 4 { return false }
+    if vram_to < $2000 || vram_to >= $3000 { return false }
+    if (vram_to & $03FF) >= 928 || (vram_to & 31) == 31 { return false }
+    if vram_tile >= 240 || (vram_tile & 15) == 15 { return false }
+    vram_put(vram_to, vram_tile)
+    vram_put(vram_to +% 1, vram_tile +% 1)
+    vram_put(vram_to +% 32, vram_tile +% 16)
+    vram_put(vram_to +% 33, vram_tile +% 17)
+    return true
+}
+
+fn vram_flush() {
+    if nes_pending == 0 { return }
+    if vram_count > VRAM_LIMIT {
+        vram_count = 0
+        return
+    }
+    vram_read = 0
+    while vram_read < vram_count {
+        nes_addr_port = vram_high[vram_read]
+        nes_addr_port = vram_low[vram_read]
+        nes_data_port = vram_byte[vram_read]
+        vram_read +%= 1
+    }
+    vram_count = 0
+}

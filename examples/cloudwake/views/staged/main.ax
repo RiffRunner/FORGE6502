@@ -1,0 +1,96 @@
+// Cloudwake / direct MMC3 ROM. 128 pairings share 256 KiB of CHR.
+target nes {
+    mapper = mmc3
+    prg = 512KiB
+    chr = 256KiB
+    nes2 = false
+    region = ntsc
+    mirroring = vertical
+}
+
+include "std/nes.ax"
+include "std/mmc3.ax"
+include "art/in.direct.ax"
+assert vista_view_count == 128
+const planes: [u8; 128] = [
+    0,176,188,200,212,224,236,0,176,188,200,212,224,236,0,176,
+    188,200,212,224,236,0,176,188,200,212,224,236,0,176,188,200,
+    212,224,236,0,176,188,200,212,224,236,0,176,188,200,212,224,
+    236,0,176,188,200,212,224,236,0,176,188,200,212,224,236,0,
+    176,188,200,212,224,236,0,176,188,200,212,224,236,0,176,188,
+    200,212,224,236,0,176,188,200,212,224,236,0,176,188,200,212,
+    224,236,0,176,188,200,212,224,236,0,176,188,200,212,224,236,
+    0,176,188,200,212,224,236,0,176,188,200,212,224,236,0,176
+]
+
+include "art/sprites.ax"
+
+@bank(62) rom islands: [u8; 1024] = incbin("art/map.nam")
+include "flight.ax"
+include "display.ax"
+
+fn landscape() -> bool {
+    if chart >= 128 || nes_pending != 0 { return false }
+    local plane: u8 = planes[chart]
+    if plane != 0 && plane != 176 && plane != 188 && plane != 200 &&
+       plane != 212 && plane != 224 && plane != 236 { return false }
+    current = u16(chart)
+    local base: u8 = ((chart & 3) | ((chart >> 4) & 4)) << 4
+    repeat 16 as color {
+        scene_colors[color] = themes[base +% color]
+    }
+    scene_pending = 1
+    return true
+}
+
+@reset
+fn enter() {
+    nes_boot()
+    faults = 0
+    scene_pending = 0
+    if !mmc3_init(64,256) { stop() }
+    label init_request
+    if !vista_init() { stop() }
+    label initialized
+    mmc3_horizontal(false)
+    if !nes_patterns(0,1) { stop() }
+    setup_display()
+    chart = 0
+    mode = MAP
+    ledger_reset()
+    tick = 0
+    nes_channels_port = 9
+    pulse_sweep = 8
+    setup()
+    if !landscape() { stop() }
+    draw()
+    if scene_pending != 0 {
+        label boot_stage
+        if !vista_stage(chart) { stop() }
+        label boot_staged
+    }
+    if !nes_video_on() { stop() }
+    loop {
+        nes_wait()
+        label ready
+        nes_poll()
+        label act
+        controls()
+        effects_tick()
+        label paint
+        draw()
+        if scene_pending != 0 {
+            label stage_request
+            if !vista_stage(chart) { stop() }
+            label stage_ok
+        }
+        label publish
+        if !nes_publish() { stop() }
+    }
+}
+
+fn stop() {
+    faults +%= 1
+    label fault
+    loop {}
+}

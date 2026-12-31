@@ -1,0 +1,12 @@
+[package]
+name = "forge-emulator"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+
+[dependencies]
+crc32fast = "1.5"
+forge-isa = { path = "../forge-isa" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tetanes-core = { path = "../../vendor/tetanes-core", version = "=1.0.0", features = ["unstable"] }

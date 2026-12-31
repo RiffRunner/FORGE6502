@@ -1,0 +1,80 @@
+// NES 2.0 mapper 21:1. CPU A1 selects the nibble, A2 selects its slot.
+// Foreground only. Initialize from $E000 before entering $C000.
+// Keep rendering off while changing CHR here. Commit changes in the
+// handler itself if an active display must switch atomically.
+assert target_mapper() == 21
+
+@access(write) reg vrc4a_prg0_port: u8 = $8000
+@access(write) reg vrc4a_mirror_port: u8 = $9000
+@access(write) reg vrc4a_mode_port: u8 = $9004
+@access(write) reg vrc4a_prg1_port: u8 = $A000
+@access(write) reg vrc4a_low0: u8 = $B000
+@access(write) reg vrc4a_high0: u8 = $B002
+@access(write) reg vrc4a_low1: u8 = $B004
+@access(write) reg vrc4a_high1: u8 = $B006
+@access(write) reg vrc4a_low2: u8 = $C000
+@access(write) reg vrc4a_high2: u8 = $C002
+@access(write) reg vrc4a_low3: u8 = $C004
+@access(write) reg vrc4a_high3: u8 = $C006
+@access(write) reg vrc4a_low4: u8 = $D000
+@access(write) reg vrc4a_high4: u8 = $D002
+@access(write) reg vrc4a_low5: u8 = $D004
+@access(write) reg vrc4a_high5: u8 = $D006
+@access(write) reg vrc4a_low6: u8 = $E000
+@access(write) reg vrc4a_high6: u8 = $E002
+@access(write) reg vrc4a_low7: u8 = $E004
+@access(write) reg vrc4a_high7: u8 = $E006
+@access(write) reg vrc4a_irq_port: u8 = $F004
+
+zp vrc4a_bank_8000: u8
+zp vrc4a_bank_a000: u8
+
+// Slot values 0 and 1 mean the switchable $8000 and $A000 windows.
+@mask_irq
+fn vrc4a_prg(slot: u8, page: u8) -> bool {
+    if page >= u8(target_prg_kib() >> 3) || slot >= 2 { return false }
+    if slot == 0 {
+        vrc4a_prg0_port = page
+        vrc4a_bank_8000 = page
+    } else {
+        vrc4a_prg1_port = page
+        vrc4a_bank_a000 = page
+    }
+    return true
+}
+
+// An 8-bit parameter would silently lose the upper 256 pages. Both
+// halves are always written, even on a transition back to page zero.
+@mask_irq
+fn vrc4a_chr(slot: u8, page: u16) -> bool {
+    if page >= target_chr_kib() || slot >= 8 { return false }
+    local low: u8 = u8(page) & 15
+    local high: u8 = u8(page >> 4)
+    if slot == 0 { vrc4a_low0 = low vrc4a_high0 = high }
+    if slot == 1 { vrc4a_low1 = low vrc4a_high1 = high }
+    if slot == 2 { vrc4a_low2 = low vrc4a_high2 = high }
+    if slot == 3 { vrc4a_low3 = low vrc4a_high3 = high }
+    if slot == 4 { vrc4a_low4 = low vrc4a_high4 = high }
+    if slot == 5 { vrc4a_low5 = low vrc4a_high5 = high }
+    if slot == 6 { vrc4a_low6 = low vrc4a_high6 = high }
+    if slot == 7 { vrc4a_low7 = low vrc4a_high7 = high }
+    return true
+}
+
+fn vrc4a_horizontal(enabled: bool) {
+    if enabled { vrc4a_mirror_port = 1 } else { vrc4a_mirror_port = 0 }
+}
+
+@mask_irq
+fn vrc4a_init() {
+    vrc4a_irq_port = 0
+    vrc4a_mode_port = 0
+    vrc4a_mirror_port = 0
+    vrc4a_prg(0,0)
+    vrc4a_prg(1,1)
+    local index: u8 = 0
+    while index < 8 {
+        vrc4a_chr(index,u16(index))
+        index +%= 1
+    }
+}

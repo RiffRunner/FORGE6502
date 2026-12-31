@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Batch boundaries, unpublished work, forced blank, restart",
+    "steps": [
+      {"until":"idle_checked"},
+      {"expect":"test_index == 15"},
+      {"expect":"nes_frame == 16"},
+      {"expect":"vram_count == 1"},
+      {"expect":"vram_read == $EE"},
+      {"expect":"nes_pending == 0"},
+      {"expect":"ppu[$2407] == 0"},
+      {"expect":"ppu[$2000] == $27"},
+      {"expect":"ppu[$20FF] == $1D"},
+      {"expect":"ppu[$21FE] == $1E"},
+      {"expect":"ppu[$227F] == $1F"},
+      {"expect":"ppu[$23BF] == $20"},
+      {"expect":"ppu[$23FF] == $21"},
+      {"expect":"ppu[$2402] == $22"},
+      {"expect":"ppu[$25FF] == $23"},
+      {"expect":"ppu[$26BA] == $24"},
+      {"expect":"ppu[$27C1] == $25"},
+      {"expect":"ppu[$27FF] == $26"},
+      {"until":"stopped"},
+      {"expect":"nes_frame == 17"},
+      {"expect":"ppu[$2407] == $77"},
+      {"expect":"nes_running == 0"},
+      {"expect":"nes_stopping == 0"},
+      {"expect":"vram_count == 0"},
+      {"expect":"vram_read == 1"},
+      {"until":"frame_done"},
+      {"expect":"test_index == 17"},
+      {"expect":"nes_frame == 18"},
+      {"expect":"nes_running == 1"},
+      {"expect":"nes_pending == 0"},
+      {"expect":"vram_count == 0"},
+      {"expect":"vram_read == 0"},
+      {"expect":"failures == 0"},
+      {"expect":"cpu.halted == false"},
+      {"frames":2,"no_late_ppu":true}
+    ]
+  }
+]

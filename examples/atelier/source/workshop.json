@@ -1,0 +1,8 @@
+{
+  "mode": "background",
+  "palette": [[15, 12, 28, 44], [15, 12, 42, 58], [15, 7, 23, 39], [15, 2, 34, 48]],
+  "strict": true,
+  "max_tiles": 192,
+  "max_chr_bytes": 3072,
+  "max_palette_remaps": 0
+}

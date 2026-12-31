@@ -1,0 +1,18 @@
+target nes { mapper = nrom }
+zp input: u8 = 1
+@range(0,15) zp nibble: u8 = 0
+@page @align(256) ram lookup: [u8; 256]
+reg strobe: u8 = $4016
+zp tick: u8 = 0
+@cycles(max=32) @clobber(a,flags)
+fn select() {
+    nibble = ((input & 63) & 15) ^ 2 ^ 2
+}
+@cycles(max=96) @nmi
+fn frame() { tick +%= 1 }
+@reset
+fn main(){
+    select()
+    lookup[input] = input
+    loop {}
+}

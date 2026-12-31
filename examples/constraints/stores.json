@@ -1,0 +1,10 @@
+[
+  {"name":"round up for score and keep floor for next tick","steps":[
+    {"until":"done_score"},
+    {"expect":"meter == 127"},
+    {"expect":"bonus == 37"},
+    {"expect":"score == 165"},
+    {"expect":"phase == 192"},
+    {"expect":"next == 230"}
+  ]}
+]

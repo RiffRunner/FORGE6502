@@ -1,0 +1,26 @@
+// Write the last two sprites without wrapping back into slot zero.
+target nes {
+    mapper = nrom
+    prg = 32KiB
+    chr = 8KiB
+}
+
+@at($0200) ram shadow: [u8;256]
+@range(0,248) zp first: u8 = 248
+zp top: u8 = 95
+zp left: u8 = 120
+zp right: u8 = 128
+
+@cycles(max=74) @preserve(x) @stack(max=0)
+fn row() {
+    pack(shadow, first, top, 32, 0, left, top, 33, 0, right)
+}
+
+@reset
+fn main() {
+    shadow[0] = $5A
+    shadow[247] = $6C
+    row()
+    label ready
+    loop {}
+}

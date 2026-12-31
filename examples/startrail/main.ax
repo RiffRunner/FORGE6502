@@ -1,0 +1,269 @@
+// STARTRAIL   Arrows fly. X boosts. Enter restarts.
+// Tune these first. Save, build, and try another flight.
+const FLY_SPEED: u8 = 2
+const BOOST_SPEED: u8 = 4
+const STARS_TO_WIN: u8 = 6
+const DRONE_SPEED: u8 = 1
+
+// Four background palettes, then four sprite palettes.
+// Edit the ship colors in the fifth row.
+const PALETTE: [u8; 32] = [
+    $0F, $01, $12, $22,   // deep sky
+    $0F, $01, $14, $24,   // ringed planet
+    $0F, $01, $16, $27,   // sun
+    $0F, $01, $2C, $30,   // instruments
+    $0F, $11, $2C, $30,   // ship
+    $0F, $17, $28, $30,   // stars
+    $0F, $06, $16, $36,   // hot drones
+    $0F, $02, $11, $21    // unlit lamps
+]
+
+target nes {
+    mapper = nrom
+    prg = 32KiB
+    chr = 8KiB
+    region = ntsc
+}
+include "std/nes.ax"
+chr(0, 0) = incbin("tiles.chr")
+rom sky: [u8; 1024] = incbin("scene.nam")
+
+assert FLY_SPEED > 0 && FLY_SPEED <= 6
+assert BOOST_SPEED >= FLY_SPEED && BOOST_SPEED <= 8
+assert STARS_TO_WIN > 0 && STARS_TO_WIN <= 6
+assert DRONE_SPEED > 0 && DRONE_SPEED <= 5
+
+const STAR_X: [u8; 6] = [28, 124, 220, 220, 124, 28]
+const STAR_Y: [u8; 6] = [52, 52, 52, 180, 180, 180]
+ram taken: [u8; 6]
+zp stars: u8
+zp ship_x: u8
+zp ship_y: u8
+zp speed: u8
+zp drone_x: u8
+zp going_left: bool
+zp shield: u8
+zp clock: u8
+zp buttons: u8
+zp won: bool
+
+fn restart() {
+    stars = 0
+    won = false
+    clock = 0
+    shield = 0
+    buttons = 0
+    speed = FLY_SPEED
+    drone_x = 16
+    going_left = false
+    ship_x = 120
+    ship_y = 112
+    local i: u8 = 0
+    while i < 6 {
+        taken[i] = 0
+        i +%= 1
+    }
+    nes_clear_oam()
+}
+
+fn fly() {
+    speed = FLY_SPEED
+    if (buttons & NES_A) != 0 { speed = BOOST_SPEED }
+    if (buttons & (NES_LEFT | NES_RIGHT)) == NES_LEFT  { ship_x -%= speed }
+    if (buttons & (NES_LEFT | NES_RIGHT)) == NES_RIGHT { ship_x +%= speed }
+    if (buttons & (NES_UP | NES_DOWN)) == NES_UP      { ship_y -%= speed }
+    if (buttons & (NES_UP | NES_DOWN)) == NES_DOWN    { ship_y +%= speed }
+    // Clamp after moving so even large or odd speeds reach every edge.
+    if ship_x < 16 { ship_x = 16 }
+    if ship_x > 224 { ship_x = 224 }
+    if ship_y < 40 { ship_y = 40 }
+    if ship_y > 184 { ship_y = 184 }
+}
+
+fn gather() {
+    local i: u8 = 0
+    while i < STARS_TO_WIN {
+        if taken[i] == 0 && ship_x +% 16 > STAR_X[i] && STAR_X[i] +% 8 > ship_x &&
+           ship_y +% 16 > STAR_Y[i] && STAR_Y[i] +% 8 > ship_y {
+            taken[i] = 1
+            stars +%= 1
+            sound(1)
+            if stars == STARS_TO_WIN {
+                won = true
+                sound(2)
+                nes_clear_oam()
+            }
+        }
+        i +%= 1
+    }
+}
+
+// A hit takes you back to the center. All the stars you found stay lit.
+fn drones() {
+    if going_left {
+        drone_x -%= DRONE_SPEED
+        if drone_x <= 16 { going_left = false }
+    } else {
+        drone_x +%= DRONE_SPEED
+        if drone_x >= 224 { going_left = true }
+    }
+    if shield != 0 {
+        shield -%= 1
+        return
+    }
+    if touches(drone_x, 80) || touches(240 -% drone_x, 144) {
+        ship_x = 120
+        ship_y = 112
+        shield = 48
+        sound(0)
+    }
+}
+
+fn touches(x: u8, y: u8) -> bool {
+    return ship_x +% 12 > x && x +% 12 > ship_x && ship_y +% 12 > y && y +% 12 > ship_y
+}
+
+fn update() {
+    if (nes_pressed1 & NES_START) != 0 {
+        restart()
+        return
+    }
+    clock +%= 1
+    if won { return }
+    buttons = nes_pad1
+    fly()
+    drones()
+    gather()
+}
+
+// Each actor is a 2 by 2 square. Edit tiles 1 to 4 to redraw the ship.
+fn actor(slot: u8, x: u8, y: u8, tile: u8, color: u8) {
+    nes_sprite(slot,      x,      y,      tile,      color)
+    nes_sprite(slot +% 1, x +% 8, y,      tile +% 1, color)
+    nes_sprite(slot +% 2, x,      y +% 8, tile +% 2, color)
+    nes_sprite(slot +% 3, x +% 8, y +% 8, tile +% 3, color)
+}
+
+fn draw() {
+    local i: u8 = 0
+    local ink: u8 = 3
+    while i < STARS_TO_WIN {
+        ink = 3
+        if i < stars { ink = 1 }
+        nes_sprite(18 +% i, 168 +% (i << 3) +% (i << 2), 20, 9, ink)
+        if taken[i] == 0 {
+            nes_sprite(12 +% i, STAR_X[i], STAR_Y[i], 9 +% ((clock >> 3) & 1), 1)
+        } else {
+            nes_hide(12 +% i)
+        }
+        i +%= 1
+    }
+    if won {
+        celebration()
+        return
+    }
+    ink = 0
+    if (shield & 4) != 0 { ink = 1 }
+    ship(ship_x, ship_y, ink)
+    actor(4, drone_x, 80, 12 +% ((clock >> 1) & 4), 2)
+    actor(8, 240 -% drone_x, 144, 12 +% ((clock >> 1) & 4), 2)
+}
+
+// The engine flickers separately so edits to the hull stay visible.
+fn ship(draw_x: u8, draw_y: u8, draw_ink: u8) {
+    actor(0, draw_x, draw_y, 1, draw_ink)
+    local exhaust: u8 = 5 +% ((clock >> 2) & 1)
+    if !won && (buttons & NES_A) != 0 { exhaust +%= 2 }
+    nes_sprite(37, draw_x +% 4, draw_y +% 13, exhaust, draw_ink)
+}
+
+const WIN: [u8; 8] = [56,46,52,0,54,40,45,58] // YOU WIN!
+const AGAIN: [u8; 5] = [50,51,32,49,51]       // START
+fn celebration() {
+    local i: u8 = 0
+    while i < 8 {
+        nes_sprite(24 +% i, 96 +% (i << 3), 105, WIN[i], 1)
+        i +%= 1
+    }
+    i = 0
+    while i < 5 {
+        nes_sprite(32 +% i, 108 +% (i << 3), 124, AGAIN[i], (clock >> 4) & 1)
+        i +%= 1
+    }
+    ship(120, 78, 0)
+}
+
+// Short original noise bursts. The hardware envelope fades automatically.
+@access(write) reg noise_level: u8 = $400C
+@access(write) reg noise_pitch: u8 = $400E
+@access(write) reg noise_length: u8 = $400F
+const PITCH: [u8; 3] = [12, 2, 4]
+fn sound(kind: u8) {
+    nes_channels_port = 8
+    noise_level = 1
+    if kind != 1 { noise_level = 4 }
+    noise_pitch = PITCH[kind]
+    noise_length = $08
+}
+
+@nmi
+fn refresh() {
+    if nes_nmi_begin() { nes_nmi_end() }
+}
+
+// Load the sky once with rendering off. All moving art uses sprites.
+fn backdrop() {
+    nes_patterns(1, 0)
+    local i: u8 = 0
+    while i < 32 {
+        nes_palette(i, PALETTE[i])
+        i +%= 1
+    }
+    nes_latch = nes_status_port
+    nes_addr_port = $20
+    nes_addr_port = 0
+    local reader: ptr8 = addr(sky)
+    repeat 4 {
+        i = 0
+        loop {
+            nes_data_port = reader[i]
+            i +%= 1
+            if i == 0 { break }
+        }
+        reader +%= 256
+    }
+}
+
+// NROM uses bank 0. The same sky lands in fixed bank 3 on a 32 KiB
+// MMC3 cartridge, where we also select the six CHR registers at reset.
+@access(write) reg page_index: u8 = $8000
+@access(write) reg page_number: u8 = $8001
+const PAGES: [u8; 6] = [0,2,4,5,6,7]
+fn select_pages() {
+    if bankof(sky) == 0 { return }
+    local i: u8 = 0
+    while i < 6 {
+        page_index = i
+        page_number = PAGES[i]
+        i +%= 1
+    }
+}
+
+@reset
+fn boot() {
+    nes_boot()
+    select_pages()
+    backdrop()
+    restart()
+    draw()
+    nes_video_on()
+    loop {
+        nes_wait()
+        label ready
+        nes_poll()
+        update()
+        draw()
+        nes_publish()
+        label sent
+    }
+}

@@ -1,0 +1,101 @@
+// Cloudwake Meridian. A mapper 21:1 cartridge for VRC4a only.
+// 508 distinct background pages and four sprite pages use all nine bits.
+target nes {
+    mapper = vrc4a
+    submapper = 1
+    nes2 = true
+    prg = 256KiB
+    chr = 512KiB
+    region = ntsc
+    mirroring = vertical
+}
+
+include "std/nes.ax"
+include "std/vrc4a.ax"
+include "art/banks.ax"
+include "art/sprites.ax"
+
+assert target_chr_kib() == 512
+@bank(30) rom islands: [u8; 1024] = incbin("art/map.nam")
+include "flight.ax"
+include "display.ax"
+
+// A group covers four pages. The first slot can borrow the matching
+// bank from its partner. Slots one through three always stay together.
+fn landscape() -> bool {
+    if chart >= 128 || nes_pending != 0 { return false }
+    local sky: u8 = sky_groups[chart]
+    local row: u8 = patch_ids[chart]
+    if sky >= 128 || row > 8 { return false }
+    local plane: u8 = planes[chart]
+    if plane != 0 && plane != 176 && plane != 188 && plane != 200 &&
+       plane != 212 && plane != 224 && plane != 236 { return false }
+    current = u16(chart) << 2
+    sky_low = (sky & 3) << 2
+    sky_high = sky >> 2
+    low_one = (u8(current) & 15) | 1
+    low_two = (u8(current) & 15) | 2
+    low_three = (u8(current) & 15) | 3
+    group_high = chart >> 2
+
+    // Every patch is one sequential run starting at nametable row 11.
+    // Skip the transfer when the next chart uses the same nametable.
+    next_row = row
+    if row != visible_row {
+        local src: ptr8 = addr(patches) +% (u16(row) *% 39)
+        local i: u8 = 0
+        while i < 39 {
+            scene_strip[i] = src[i]
+            i +%= 1
+        }
+    }
+    local base: u8 = ((chart & 3) | ((chart >> 4) & 4)) << 4
+    repeat 16 as color {
+        scene_colors[color] = themes[base +% color]
+    }
+    scene_pending = 1
+    return true
+}
+
+@reset
+fn enter() {
+    nes_boot()
+    faults = 0
+    scene_pending = 0
+    visible_row = 0
+    vrc4a_init()
+    if !nes_patterns(0,1) { stop() }
+    if !vrc4a_chr(4,V_SPR0) { stop() }
+    if !vrc4a_chr(5,V_SPR1) { stop() }
+    if !vrc4a_chr(6,V_SPR2) { stop() }
+    if !vrc4a_chr(7,V_SPR3) { stop() }
+    setup_display()
+    chart = 0
+    mode = MAP
+    ledger_reset()
+    tick = 0
+    nes_channels_port = 9
+    pulse_sweep = 8
+    setup()
+    if !landscape() { stop() }
+    draw()
+    if !nes_video_on() { stop() }
+    loop {
+        nes_wait()
+        label ready
+        nes_poll()
+        label act
+        controls()
+        effects_tick()
+        label paint
+        draw()
+        label publish
+        if !nes_publish() { stop() }
+    }
+}
+
+fn stop() {
+    faults +%= 1
+    label fault
+    loop {}
+}

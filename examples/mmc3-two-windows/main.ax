@@ -1,0 +1,129 @@
+// MMC3 blank game. D-pad flies. A toggles speed. B toggles color.
+target nes {
+    mapper = mmc3
+    prg = 512KiB
+    chr = 256KiB
+    region = ntsc
+    mirroring = vertical
+}
+
+include "std/nes.ax"
+include "std/mmc3.ax"
+
+// Studio edits the first 8 KiB of graphics and one background.
+chr(0, 0) = incbin("tiles.chr")
+@bank(62) rom room: [u8; 1024] = incbin("scene.nam")
+
+// Each pair shares one CPU address. Only the mapped record is visible.
+// R6 selects speed through $8000. R7 selects sprite color through $A000.
+@bank(0)  @at($8000) rom cruise: [u8; 1] = [2]
+@bank(60) @at($8000) rom boost:  [u8; 1] = [4]
+@bank(1)  @at($A000) rom blue:   [u8; 1] = [0]
+@bank(61) @at($A000) rom gold:   [u8; 1] = [1]
+assert addr(cruise) == addr(boost)
+assert addr(blue) == addr(gold)
+
+zp player_x: u8 = 120
+zp player_y: u8 = 112
+zp speed: u8
+zp color: u8
+
+// This code runs in fixed ROM, so either window can change safely.
+fn choose_banks() {
+    if (nes_pressed1 & NES_A) != 0 {
+        if mmc3_bank_8000 == bankof(cruise) {
+            mmc3_prg_8000(bankof(boost))
+        } else {
+            mmc3_prg_8000(bankof(cruise))
+        }
+    }
+    if (nes_pressed1 & NES_B) != 0 {
+        if mmc3_bank_a000 == bankof(blue) {
+            mmc3_prg_a000(bankof(gold))
+        } else {
+            mmc3_prg_a000(bankof(blue))
+        }
+    }
+
+    // Read the bytes now mapped into the two windows.
+    local motion: ptr8 = addr(cruise)
+    local paint: ptr8 = addr(blue)
+    speed = motion[0]
+    color = paint[0]
+}
+
+fn update() {
+    if (nes_pad1 & NES_LEFT) != 0  { player_x -%= speed }
+    if (nes_pad1 & NES_RIGHT) != 0 { player_x +%= speed }
+    if (nes_pad1 & NES_UP) != 0    { player_y -%= speed }
+    if (nes_pad1 & NES_DOWN) != 0  { player_y +%= speed }
+    if player_x < 8 { player_x = 8 }
+    if player_x > 232 { player_x = 232 }
+    if player_y < 8 { player_y = 8 }
+    if player_y > 216 { player_y = 216 }
+}
+
+fn draw() {
+    nes_sprite(0, player_x, player_y, 1, color)
+    nes_sprite(1, player_x +% 8, player_y, 2, color)
+    nes_sprite(2, player_x, player_y +% 8, 3, color)
+    nes_sprite(3, player_x +% 8, player_y +% 8, 4, color)
+}
+
+@reset
+fn start() {
+    nes_boot()
+    // 64 x 8 KiB PRG, 256 x 1 KiB CHR. PRG mode 0 starts on banks 0 and 1.
+    if !mmc3_init(64, 256) { loop {} }
+    mmc3_horizontal(false)
+    background()
+    nes_clear_oam()
+    choose_banks()
+    draw()
+    nes_video_on()
+    loop {
+        nes_wait()
+        nes_poll()
+        choose_banks()
+        update()
+        draw()
+        nes_publish()
+    }
+}
+
+@nmi
+fn refresh() {
+    if nes_nmi_begin() { nes_nmi_end() }
+}
+
+// Four background palettes, followed by blue and gold ship palettes.
+const COLORS: [u8; 24] = [
+    $0F, $01, $12, $22,
+    $0F, $01, $14, $24,
+    $0F, $01, $16, $27,
+    $0F, $01, $2C, $30,
+    $0F, $11, $2C, $30,
+    $0F, $17, $28, $30
+]
+
+fn background() {
+    nes_patterns(1, 0)
+    local i: u8 = 0
+    while i < 24 {
+        nes_palette(i, COLORS[i])
+        i +%= 1
+    }
+    nes_latch = nes_status_port
+    nes_addr_port = $20
+    nes_addr_port = 0
+    local data: ptr8 = addr(room)
+    repeat 4 {
+        i = 0
+        loop {
+            nes_data_port = data[i]
+            i +%= 1
+            if i == 0 { break }
+        }
+        data +%= 256
+    }
+}

@@ -1,0 +1,35 @@
+// The two sibling routines never run simultaneously. Their byte locals
+// can occupy the same zero-page address. The parent and NMI stay separate.
+target nes {
+    mapper = nrom
+    max_zp = 40
+    max_ram = 0
+}
+
+zp score: u8 = 0
+zp display: u8 = 0
+
+fn bonus(base: u8) -> u8 {
+    local doubled: u8 = base << 1
+    return doubled +% 1
+}
+
+fn penalty(points: u8) -> u8 {
+    local discount: u8 = points >> 1
+    return discount
+}
+
+@nmi
+fn present() {
+    local shown: u8 = score
+    display = shown
+}
+
+@reset
+fn main() {
+    local current: u8 = 30
+    score = bonus(current) -% penalty(current)
+    label computed
+    loop {}
+}
+

@@ -1,0 +1,29 @@
+// PAL sprite DMA probe. Leave the display blank to isolate OAM refresh.
+// Change #140 to #150 in the second loop to trigger E0166.
+// Remove @oam_by(2540) in that variant to exercise the runtime check.
+target nes { mapper=nrom region=pal prg=32KiB chr=8KiB }
+include "std/nes.ax"
+
+@reset fn boot() {
+    nes_boot()
+    nes_ctrl_port = $80
+    loop {}
+}
+
+@nmi @bank(0) @at($9000) @cycles(max=2680)
+@oam_by(2540) @ppu_by(2600)
+fn batch() {
+    asm {
+        ldx #255
+    batch_a:
+        dex
+        bne batch_a
+        ldx #140
+    batch_b:
+        dex
+        bne batch_b
+    }
+    nes_oam_addr_port = 0
+    nes_dma_port = 2
+    nes_mask_port = 0
+}

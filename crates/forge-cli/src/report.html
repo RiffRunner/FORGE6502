@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>VBlank timing · FORGE6502</title>
+<style>
+:root{--paper:#f5f6f4;--ink:#152a32;--muted:#51666c;--line:#cdd9d8;--teal:#00695f;--amber:#b94620;--mono:Consolas,'SFMono-Regular','Liberation Mono',monospace}
+*{box-sizing:border-box}
+body{margin:0 auto;color:var(--ink);background:var(--paper);font:15px/1.45 'Segoe UI',Arial,sans-serif;font-variant-numeric:tabular-nums}
+main,header,footer{max-width:1232px;margin:auto;padding:0 clamp(14px,4vw,44px)}
+header,.row,.keys,.actions,.legend,.tools,.pill,.nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row,.tools,.nav{justify-content:space-between}
+header{padding-top:22px;padding-bottom:21px}
+header .brand{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:750;letter-spacing:1px}
+.logo{width:32px;height:32px;border-radius:7px;background:var(--teal)}
+.brand span{color:var(--muted);font-weight:500;letter-spacing:.5px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,3.6vw,46px);line-height:1.1;letter-spacing:-1.6px;font-weight:660}
+h2{font-size:20px;letter-spacing:-.45px}h3{font-size:16px}
+small,.sub,.code,.hint,.intro{color:var(--muted);font-size:13px}
+.intro{margin-top:9px;font-size:14px}.tiny{font:12px/1.45 var(--mono);color:var(--muted)}
+button,select,input{font:600 13px 'Segoe UI',Arial,sans-serif;color:var(--ink);background:#fff;padding:8px 11px;border:1px solid #b6c8c8;border-radius:6px;min-height:36px;max-width:100%}
+button,select,summary{cursor:pointer}button:enabled:hover,select:hover{background:#e5efec;border-color:#7f9e99}
+button:disabled{cursor:default;opacity:.47}
+:focus-visible{outline:3px solid #329fff;outline-offset:3px}
+button.accent{background:var(--ink);border-color:var(--ink);color:#fff}button.accent:hover{background:var(--teal)}
+[hidden]{display:none!important}.grow{flex:1}.top{margin:15px 0 24px}
+.legend{margin:14px 0;gap:8px 24px}
+.key{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:14px;min-width:0;overflow-wrap:anywhere}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--teal);flex:none}
+.dot.ref{border-radius:2px;background:var(--amber)}
+.name{font-weight:650}.tag{letter-spacing:.85px;text-transform:uppercase;font-size:11px;font-weight:700;color:var(--muted)}
+.numbers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:16px 0 20px;padding:20px 0;border:solid var(--line);border-width:1px 0;gap:10px}
+.stat{padding-left:clamp(7px,1.7vw,25px);border-left:1px solid var(--line);min-width:0}
+.stat:first-child{padding:0;border:0}.stat strong{display:block;font:600 clamp(24px,2.8vw,35px)/1.32 'Segoe UI',Arial,sans-serif;letter-spacing:-1px}
+.stat small{display:block;overflow-wrap:anywhere}
+.good{color:var(--teal)}.warn{color:#a43a19}
+section{margin:22px 0}
+.panel{border:1px solid var(--line);background:white;padding:20px 22px;border-radius:12px;min-width:0}
+#chart{width:100%;height:218px;display:block;cursor:crosshair;touch-action:pan-y}
+.tools{gap:12px;margin-bottom:10px}.controls{background:#fff}
+.scale{display:flex;align-items:center;gap:6px;white-space:nowrap;cursor:pointer}
+.scale input{min-height:16px;width:16px;accent-color:var(--teal)}
+#metric{font-size:16px;font-weight:650;max-width:100%}
+.actions{gap:6px}.actions button{font-size:12px}
+#scrub{width:100%;margin:3px 0 10px;min-height:20px;accent-color:var(--teal);padding:0;cursor:ew-resize}
+#jump{width:86px;padding:7px}.nav{padding:15px 0 0;border-top:1px solid #e1e8e8}
+.nav .keys{gap:6px}.nav .sub{font-size:14px}
+.nav strong{font-size:18px}label{font-weight:600;font-size:13px}
+#spot{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.flag{background:#ffe4d8;color:#903416;padding:3px 7px;font-size:12px;font-weight:650;border-radius:3px}
+.flag.ok{background:#dcf2e9;color:#0a6157}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(425px,100%),1fr));gap:16px}
+.info{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:15px 0;font-size:14px}
+.info dt{color:var(--muted)}.info dd{margin:0;text-align:right;overflow-wrap:anywhere}
+.info dd,.amount,.num{font-family:var(--mono)}
+.card-title{display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between}
+.card-title select{min-height:32px;padding:3px 6px}.readout{font-size:27px;letter-spacing:-.5px;font-weight:650}
+.service{border-top:1px solid var(--line);padding-top:14px;margin-top:12px}
+.bar{display:flex;border-radius:5px;overflow:hidden;height:12px;background:#d9e2e5;margin:11px 0}
+.bar>div{height:100%;min-width:1px}.legend.cost{gap:6px 18px;margin:6px 0;color:var(--muted);font-size:12px}
+.cost i{width:9px;height:9px;display:inline-block;margin-right:5px;border-radius:2px}
+details{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+summary{font-size:14px;font-weight:650}summary+*{margin-top:12px}
+.tablebox{overflow:auto;margin:9px 0}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;white-space:nowrap;padding:7px 8px;border-bottom:1px solid #e1e8e8}
+th{font-weight:600;color:var(--muted);background:#f2f6f6}
+td:first-child,th:first-child{text-align:left;padding-left:7px}
+tbody tr:last-child td{border-bottom:0}
+td{font-family:var(--mono)}td.label{white-space:normal;overflow-wrap:anywhere;min-width:100px}
+.active td{background:#e2f3ed}table button{font:inherit;color:var(--teal);text-decoration:underline;min-height:22px;border:0;background:none;padding:0}
+.records .row{gap:5px}.records select{max-width:100%}
+.panel>.sub{margin:8px 0 0}
+#meta{margin:14px 0;display:flex;gap:8px;flex-wrap:wrap}.chip{color:#365156;border:1px solid var(--line);border-radius:5px;padding:4px 9px;font-size:12px}
+footer{padding-bottom:40px;font-size:13px;color:var(--muted)}footer p{margin:7px 0}
+.pager{display:flex;justify-content:space-between;flex-wrap:wrap;align-items:center;gap:10px}
+@media(max-width:740px){
+.numbers{grid-template-columns:1fr 1fr;row-gap:15px}.stat:nth-child(3){border:0;padding:0}
+.panel{padding:14px 12px}.keys,.legend{gap:6px}.nav{align-items:flex-start}
+header{padding:14px}.brand span{display:none}#chart{height:182px}
+.actions button{padding:6px 8px}.top{margin-top:6px}h1{letter-spacing:-1.1px}
+#jump{width:74px}.stat small{font-size:12px}.info{font-size:13px}
+}
+@media print{button,#scrub,.actions{display:none}body{background:white}section,article{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header>
+<div class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 18h6V9h5v14h5V13h5v5h3" stroke="white" fill="none" stroke-width="2.4"/></svg>FORGE6502 <span> / PROBE</span></div>
+<div class="keys"><label for="phase" id="phaseLabel">Phase</label><select id="phase"></select><button class="accent" id="export">Save CSV ↓</button></div>
+</header>
+<main>
+<noscript>Allow JavaScript in this file to explore the embedded timing observations. This report works offline.</noscript>
+<div class="top">
+<h1 id="heading">VBlank timing</h1>
+<p class="intro" id="intro"></p>
+<div id="meta"></div><div class="legend" id="legend"></div>
+</div>
+<section class="numbers" id="stats" aria-label="Timing overview"></section>
+<section class="panel controls">
+<div class="tools"><select id="metric" aria-label="Trace"></select><label class="scale"><input id="scale" type="checkbox">Fit vertical scale</label><div class="actions" id="actions"></div></div>
+<canvas id="chart" tabindex="0" role="img" aria-label="Measured CPU cycles. Arrow keys move one sample at a time."></canvas>
+<input type="range" id="scrub" min="1" value="1" aria-label="Selected observation">
+<div class="nav"><div class="keys"><button id="prev" aria-label="Previous observation">←</button><label for="jump" id="unit">Wait</label><input id="jump" inputmode="numeric" type="number" min="1" value="1"><small id="of"></small><button id="next" aria-label="Next observation">→</button></div><div id="spot" aria-live="polite"></div></div>
+<p class="sub" id="reading"></p>
+</section>
+<section id="detail" class="grid"></section>
+<section class="panel records">
+<div class="row"><h2 id="rowTitle">Measurements</h2><div class="keys"><select id="filter" aria-label="Filter rows"></select><select id="order" aria-label="Sort rows"></select></div></div>
+<div class="tablebox" id="table"></div><div class="pager" id="pager"></div>
+</section>
+<section id="phaseSummary" class="panel" hidden></section>
+</main>
+<footer>
+<h3>Reading the measurements</h3>
+<p>Each interrupt runs from the start of the seven-cycle NMI entry through RTI. Rendering indicates the mask setting on entry. A late return and a late CPU write to the PPU are independent observations. PAL counts sprite DMA and direct CPU writes separately. A read-modify-write to OAMDATA drives two bytes on the bus.</p>
+<p id="notes"></p><p>These are emulator observations for the displayed settings. Additional inputs, timing offsets or hardware may produce different results.</p>
+</footer>
+<script id="measurements" type="application/json">[@@PANELS@@]</script>
+<script>
+'use strict';
+const panels=JSON.parse(document.getElementById("measurements").textContent);
+const $=id=>document.getElementById(id);
+const el=(tag,cls,value)=>{
+  const node=document.createElement(tag);
+  if(cls)node.className=cls;
+  if(value!==undefined)node.textContent=value;
+  return node;
+};
+function add(parent,tag,cls,value){const item=el(tag,cls,value);parent.append(item);return item}
+function button(parent,text,action,disabled=false){
+  const b=add(parent,"button","",text); b.disabled=disabled;b.onclick=action;return b;
+}
+function setOptions(node,options){
+  node.replaceChildren();
+  for(const [value,label] of options) add(node,"option","",label).value=value;
+}
+function table(parent,head){
+  const wrap=add(parent,"div","tablebox"),table=add(wrap,"table");
+  const line=add(add(table,"thead"),"tr");
+  for(const title of head)add(line,"th","",title);
+  return add(table,"tbody");
+}
+function row(tbody,values,cls){
+  const line=add(tbody,"tr",cls);
+  for(const v of values){const td=add(line,"td");if(v instanceof Node)td.append(v);else td.textContent=v}
+  return line;
+}
+function entries(parent,pairs){
+  const info=add(parent,"dl","info");
+  for(const [k,val,cls] of pairs){
+    if(val===null||val===undefined)continue;
+    add(info,"dt","",k);add(info,"dd",cls,val);
+  }
+}
+function records(data){
+  const [fields,...values]=data;
+  return values.map(v=>{const out={};for(let k=0;k<fields.length;k++)out[fields[k]]=v[k];return out});
+}
+const fmt=(v,digits=0)=>v==null?"—":v.toLocaleString("en-US",{minimumFractionDigits:digits,maximumFractionDigits:digits});
+const delta=v=>(v>0?"+":"")+fmt(v);
+const color=v=>v>0?"good":v<0?"warn":"";
+const pct=(n,d)=>d?fmt(100*n/d,2)+"%":"—";
+const addr=v=>"$"+v.toString(16).toUpperCase().padStart(4,"0");
+const names=["A","B","Select","Start","Up","Down","Left","Right"];
+const input=v=>names.filter((s,i)=>v&(1<<i)).join(" + ")||"Idle";
+const clock=(line,dot)=>line+" / "+dot;
+const total=list=>list.reduce((acc,v)=>acc+v,0);
+const mean=list=>list.length?total(list)/list.length:null;
+const maximum=list=>list.length?list.reduce((m,v)=>Math.max(m,v)):null;
+const late=e=>e.overrun||e.ppu_overrun||!!e.pal_oam_dma?.overlaps||!!e.pal_oam_cpu?.refresh_writes;
+const colors=["#b94620","#00786d"];
+let pair=false, sides=[],p, list=[], current=0, page=0, sorted=[], metric="", mode="",series=[],minX=45,maxX=500;
+const pageSize=12;
+let activePhase=0;
+function sideKey(node,s,paired){
+  const key=add(node,"div","key");
+  add(key,"span","dot"+(paired&&s.role===0?" ref":""));
+  if(paired)add(key,"span","tag",s.role?"Candidate":"Reference");
+  add(key,"span","name",s.name);
+  add(key,"span","tiny",s.config.rom_crc32.toUpperCase());
+}
+function stat(title,value,note,css){
+  const box=add($("stats"),"div","stat");
+  add(box,"div","tag",title);add(box,"strong",css,value);add(box,"small","",note);
+}
+function unpack(i){
+  const raw=panels[i],result={segments:records(raw.segments),sides:[],bus:raw.bus};
+  const tags=[];
+  for(const r of result.segments)for(let j=0;j<r.count;j++)tags[r.start+j-1]=r.name;
+  const transition=new Set(raw.transitions||[]);
+  const diff=new Map(raw.differences.map(r=>[r.tick,r]));
+  const bus=new Map();
+  for(const r of raw.bus_differences)if(!bus.has(r.tick))bus.set(r.tick,r);
+  const decorate=(r,j)=>{
+    const mismatch=diff.get(j+1);
+    r.segment=tags[j]??"";r.transfer=bus.get(j+1);
+    r.transition=transition.has(j+1);
+    r.failures=mismatch?["memory","oam","video"].filter(k=>!mismatch[k]).map(k=>({memory:"RAM",oam:"OAM",video:"Picture"})[k]):[];
+    if(r.transfer)r.failures.push("Bus");
+    r.wait=[];r.active=[];
+    return r;
+  };
+  for(const [role,s] of raw.sides.entries()){
+    const ticks=records(s.ticks).map(decorate), events=records(s.events);
+    const frames=records(s.frames);
+    const byFrame=new Map(frames.map(r=>{r.services=[];return [r.frame,r]}));
+    let cursor=-1;
+    for(const [j,e] of events.entries()){
+      e.ordinal=j+1;
+      byFrame.get(e.frame)?.services.push(e);
+      while(cursor+1<ticks.length && ticks[cursor+1].start<=e.start)cursor++;
+      if(cursor>=0){
+        e.wait=e.start<ticks[cursor].resume;
+        e.tick=cursor+1;
+        ticks[cursor][e.wait?"wait":"active"].push(e);
+      }
+    }
+    result.sides.push({...s,role,ticks,events,frames,functions:records(s.functions)});
+  }
+  return result;
+}
+function stats(){
+  $("stats").replaceChildren();
+  const config=sides.at(-1).config;
+  if(pair){
+    const [a,b]=sides.map(s=>s.ticks.map(t=>t.wait_nmi_cycles));
+    const saved=total(a)-total(b);
+    stat("Mean per wait",fmt(mean(b),2),fmt(mean(a),2)+" reference cycles");
+    stat(saved<0?"Increase":"Saving",pct(Math.abs(saved),total(a)),fmt(Math.abs(saved))+(saved<0?" extra cycles":" fewer cycles"),color(saved));
+    stat("Peak per wait",fmt(maximum(b)),fmt(maximum(a))+" reference cycles");
+    const bad=sides[0].ticks.filter(t=>t.failures.length).length;
+    const examined=(sides[0].sample_count?"RAM, ":"")+(p.bus?"OAM, video and bus":"OAM and video");
+    stat("Sample differences",fmt(bad),examined,bad?"warn":"good");
+  }else{
+    const n=config.nmi;
+    stat("Mean NMI",fmt(n.mean,2),fmt(n.count)+" completed services");
+    stat("Peak NMI",fmt(n.max),"CPU cycles through RTI");
+    stat("Late returns",fmt(n.overruns),fmt(n.ppu_overruns)+" services with late writes",n.overruns||n.ppu_overruns?"warn":"good");
+    const pal=config.pal_oam_dma;
+    const cpu=config.pal_oam_cpu;
+    if(cpu)stat("PAL refresh writes",fmt(cpu.refresh_writes+(pal?.refresh_writes||0)),fmt(cpu.refresh_writes)+" CPU · "+fmt(pal?.refresh_writes||0)+" DMA",cpu.refresh_writes||pal?.refresh_writes?"warn":"good");
+    else if(pal)stat("DMA overlaps",fmt(pal.overlaps),fmt(pal.refresh_writes)+" writes during refresh",pal.overlaps?"warn":"good");
+    else stat("Sprite DMA",fmt(config.oam_transfers),fmt(config.oam_dma_cycles)+" stall cycles");
+  }
+}
+function choosePhase(index,keep=false){
+  const old=metric, pos=current;
+  activePhase=index;p=unpack(index);sides=p.sides;pair=sides.length===2;
+  const c=sides[0].config;
+  $("heading").textContent=pair?"VBlank comparison":"Interrupt profile";
+  document.title=$("heading").textContent+" · "+sides.map(s=>s.name).join(" / ")+" · FORGE6502";
+  $("intro").textContent=pair?fmt(sides[0].ticks.length)+" paired gameplay waits. Every cost is measured in CPU cycles.":fmt(sides[0].frames.length)+" frames · "+fmt(c.total_cycles)+" CPU cycles · "+fmt(c.instructions)+" instructions";
+  $("meta").replaceChildren();
+  const meta=[c.region.toUpperCase(),"Phase "+c.phase+" of 0–"+(c.phase_period-1),c.startup_origin+" origin",c.nmi_polling+" NMI polling"];
+  if(c.ppu_warmup)meta.push("PPU warmup");
+  if(c.pal_oam)meta.push("OAM "+c.pal_oam);
+  if(c.pad_wiring)meta.push(c.pad_wiring+" pads");
+  for(const s of sides)if(s.config.nmi.incomplete)meta.push((pair?(s.role?"Candidate · ":"Reference · "):"")+fmt(s.config.nmi.incomplete)+" incomplete interrupts");
+  if(p.bus)meta.push(fmt(p.bus.matches)+" / "+fmt(p.bus.services)+" transfer streams matched");
+  for(const s of meta)add($("meta"),"span","chip",s);
+  $("legend").replaceChildren();for(const s of sides)sideKey($("legend"),s,pair);
+  stats();
+  const options=[];
+  if(pair)options.push(["wait","NMI cycles per wait"],["foreground","Foreground cycles"],["span","Time in wait call"],["count","NMI count per update"]);
+  for(const [i,s] of sides.entries()){
+    const suffix=pair?(i?" · Candidate":" · Reference"):"";
+    if(s.events.length)options.push(["event"+i,"All interrupts"+suffix]);
+    if(s.frames.length)options.push(["frame"+i,"Frame cycles"+suffix]);
+  }
+  if(!options.length)options.push(["frame0","Frame cycles"]);
+  setOptions($("metric"),options);
+  if(keep&&options.some(o=>o[0]===old))$("metric").value=old;
+  $("phase").value=String(index);
+  const context=pair?"Wait totals use exclusive interrupt time to avoid double counting. Foreground excludes interrupt work. Marked transitions stay available for inspection and are excluded from ordinary foreground averages. Picture comparisons use the last completed frame. Missing samples are marked for inspection. ":"";
+  $("notes").textContent=context+"Frame totals use the CPU cycles executed to the next frame boundary. A partial first frame can be shorter. Late PPU counts refer to completed interrupts with a late write. The hardware stream check, when present, compares ordered selected transfers in the wait, independent of their relative timing.";
+  drawPhases();
+  changeMetric(keep?pos:0);
+}
+function drawPhases(){
+  const section=$("phaseSummary");
+  section.hidden=panels.length<2;
+  if(section.hidden)return;
+  section.replaceChildren();
+  add(section,"h2","","Startup alignment");
+  add(section,"p","sub","Choose any phase to inspect its own inputs, transfers and interrupt timings.");
+  const box=table(section,["Phase","Mean reference","Mean candidate","Mean saving","State or video differences","Bus differences"]);
+  panels.forEach((phase,i)=>{
+    const [a,b]=phase.sides.map(s=>{
+      const j=s.ticks[0].indexOf("wait_nmi_cycles");
+      return mean(s.ticks.slice(1).map(t=>t[j]));
+    });
+    const btn=el("button","",String(phase.sides[0].config.phase));
+    btn.onclick=()=>{choosePhase(i,true);window.scrollTo(0,0)};
+    row(box,[btn,fmt(a,2),fmt(b,2),fmt(a-b,2),fmt(phase.differences.length),fmt(phase.bus?.mismatch_count)],activePhase===i?"active":"");
+  });
+}
+function changeMetric(pos=0){
+  metric=$("metric").value;
+  mode=metric.startsWith("event")?"event":metric.startsWith("frame")?"frame":"pair";
+  series=mode==="pair"?sides:[sides[Number(metric.slice(-1))||0]];
+  const two=mode==="pair";
+  const field={wait:"wait_nmi_cycles",span:"wait_cycles",foreground:"foreground",count:"nmi_count"}[metric]||"cycles";
+  const group=two?"ticks":mode==="event"?"events":"frames";
+  const unit=two?"Wait":mode==="event"?"Interrupt":"Frame";
+  list=series[0][group].map((entry,id)=>{
+    const records=series.map(side=>side[group][id]);
+    const values=records.map(r=>r[field]);
+    const issues=new Set(entry.failures||[]);
+    const events=two?records.flatMap(t=>[...t.wait,...t.active]):mode==="frame"?entry.services:[entry];
+    for(const n of events){
+      if(n.overrun)issues.add("Late RTI");
+      if(n.ppu_overrun)issues.add("Late PPU");
+      if(n.pal_oam_dma?.overlaps||n.pal_oam_cpu?.refresh_writes)issues.add("PAL refresh");
+    }
+    const title=two?entry.segment+" · "+input(entry.pad[0]):mode==="event"?
+      "Frame "+fmt(entry.frame)+" · "+addr(entry.pc)+(entry.tick?" · "+(entry.wait?"Wait ":"Foreground ")+entry.tick:""):
+      "Frame "+fmt(entry.frame)+" · "+input(entry.pad[0]);
+    return {entry,id,records,values,change:two?values[0]-values[1]:null,
+      title,issues:Array.from(issues),transition:!!entry.transition,late:events.some(late)};
+  });
+  $("unit").textContent=unit;
+  $("of").textContent="of "+fmt(list.length);
+  $("rowTitle").textContent=unit+" records";
+  for(const id of ["scrub","jump"]){
+    $(id).max=Math.max(1,list.length);
+    $(id).disabled=list.length<2;
+  }
+  $("export").disabled=!list.length;
+  const choices=[["all","All records"],["flag","Needs inspection"],["late","Deadline flags"]];
+  const order=[["index","In sequence"],["high",two?"Highest candidate":"Highest cost"]];
+  if(two){
+    choices.push(["regress","Higher candidate"],["changed","Different samples"],["transition","Transitions"]);
+    order.push(["win","Largest reduction"],["loss","Largest increase"]);
+  }
+  setOptions($("filter"),choices);setOptions($("order"),order);
+  const tools=$("actions");tools.replaceChildren();
+  if(list.length){
+    const pick=(f)=>select(list.reduce((a,b)=>f(a)>=f(b)?a:b).id);
+    button(tools,two?"Candidate peak":"Peak",()=>pick(r=>r.values.at(-1)));
+    if(two){
+      button(tools,"Largest saving",()=>pick(r=>r.change),!list.some(r=>r.change>0));
+      button(tools,"Largest increase",()=>pick(r=>-r.change),!list.some(r=>r.change<0));
+    }
+    const flags=list.filter(r=>r.issues.length);
+    button(tools,"Next flag · "+fmt(flags.length),()=>select((flags.find(r=>r.id>current)||flags[0]).id),!flags.length);
+  }
+  const measured=list.filter(r=>metric!=="foreground"||!r.transition);
+  const averages=series.map((s,j)=>mean(measured.map(r=>r.values[j])));
+  let msg=two?"Mean reference "+fmt(averages[0],2)+" · Candidate "+fmt(averages[1],2):
+    (pair?(series[0].role?"Candidate":"Reference")+" · ":"")+"Mean "+fmt(averages[0],2);
+  if(metric!=="count")msg+=" cycles";
+  if(metric==="foreground")msg+=" · Transition rows excluded from mean";
+  if(list.some(r=>r.issues.length))msg+=" · Lower marks show flags";
+  $("reading").textContent=list.length?msg:"No observations in this interval.";
+  current=Math.max(0,Math.min(pos,list.length-1));
+  sortRows();select(current);
+}
+function chart(){
+  const cv=$("chart"),ctx=cv.getContext("2d"),w=cv.clientWidth,h=cv.clientHeight;
+  if(!w||!h)return;
+  const dpr=Math.min(devicePixelRatio||1,3);
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
+  if(!list.length)return;
+  const top=13,bottom=h-30;
+  let peak=0,low=Infinity;
+  for(const r of list)for(const v of r.values){peak=Math.max(peak,v);low=Math.min(low,v)}
+  const floor=$("scale").checked?Math.max(0,low-Math.max(1,Math.round((peak-low)*.05))):0;
+  const span=Math.max(4,peak-floor);
+  const power=10**Math.floor(Math.log10(span/4));
+  const step=Math.max(1,Math.ceil(span/(4*power))*power),limit=floor+4*step;
+  ctx.font="11px Consolas, monospace";
+  minX=Math.ceil(ctx.measureText(fmt(limit)).width)+12;maxX=w-11;
+  const x=i=>minX+(maxX-minX)*(list.length===1 ? 0.5 : i/(list.length-1));
+  const y=v=>bottom-(bottom-top)*(v-floor)/(limit-floor);
+  ctx.textAlign="right";ctx.textBaseline="middle";
+  for(let i=0;i<=4;i++){
+    const line=y(floor+step*i);
+    ctx.fillStyle="#51666c";ctx.fillText(fmt(floor+step*i),minX-9,line);
+    ctx.strokeStyle="#dee7e6";ctx.beginPath();ctx.moveTo(minX,line);ctx.lineTo(maxX,line);ctx.stroke();
+  }
+  const ticks=Math.min(list.length,Math.max(2,Math.floor((maxX-minX)/78)+1));
+  ctx.fillStyle="#51666c";
+  for(let j=0;j<ticks;j++){
+    const index=Math.round((list.length-1)*j/Math.max(ticks-1,1));
+    ctx.textAlign=j===ticks-1?"right":j===0?"left":"center";
+    ctx.fillText(String(index+1),x(index),h-9);
+  }
+  for(const r of list)if(r.issues.length){
+    ctx.fillStyle="#b94620";ctx.fillRect(x(r.id)-1,bottom+2,3,5);
+  }
+  // Preserve both extremes in dense traces rather than averaging short spikes away.
+  for(let s=0;s<series.length;s++){
+    ctx.strokeStyle=colors[pair?series[s].role:1];ctx.lineWidth=1.8;
+    ctx.lineJoin="round";ctx.beginPath();
+    const stride=Math.max(1,Math.floor(list.length/Math.max(1,(maxX-minX)*2)));
+    for(let i=0;i<list.length;i+=stride){
+      let low=i,high=i;
+      for(let j=i+1;j<Math.min(i+stride,list.length);j++){
+        if(list[j].values[s]>list[high].values[s])high=j;
+        if(list[j].values[s]<list[low].values[s])low=j;
+      }
+      const a=Math.min(low,high),b=Math.max(low,high);
+      ctx.lineTo(x(a),y(list[a].values[s]));
+      if(a!==b)ctx.lineTo(x(b),y(list[b].values[s]));
+    }
+    ctx.stroke();
+  }
+  const mx=x(current);
+  ctx.strokeStyle="#243b43";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(mx,top);ctx.lineTo(mx,bottom);ctx.stroke();
+  list[current].values.forEach((v,s)=>{
+    ctx.fillStyle=colors[pair?series[s].role:1];ctx.strokeStyle="white";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(mx,y(v),4.6,0,Math.PI*2);ctx.fill();ctx.stroke();
+  });
+}
+function pickAt(e){
+  const rect=$("chart").getBoundingClientRect();
+  const k=(e.clientX-rect.left-minX)/Math.max(1,maxX-minX);
+  select(Math.round(k*(list.length-1)));
+}
+function select(i){
+  if(!Number.isFinite(i))return;
+  current=Math.min(Math.max(0,Math.floor(i)),Math.max(list.length-1,0));
+  $("scrub").value=$("jump").value=current+1;
+  $("prev").disabled=current===0;$("next").disabled=current>=list.length-1;
+  $("spot").replaceChildren();$("detail").replaceChildren();
+  if(!list.length){chart();return}
+  const r=list[current],unit=metric==="count"?"":" cycles";
+  const description=r.change===null?fmt(r.values[0])+unit:
+      fmt(r.values[0])+" → "+fmt(r.values[1])+unit;
+  add($("spot"),"strong","",description);
+  if(r.change!==null){
+    const label=r.change>0?" saved":r.change<0?" added":" unchanged";
+    add($("spot"),"span",color(r.change)," · "+(r.change?fmt(Math.abs(r.change)):"")+label);
+  }
+  add($("spot"),"div","sub",r.title+(r.transition?" · Transition":""));
+  series.forEach((s,j)=>card(s,r.records[j],r));
+  const loc=sorted.findIndex(r=>r.id===current);
+  if(loc!==-1)page=Math.floor(loc/pageSize);
+  showTable();chart();
+}
+function card(s,r,item){
+  const panel=add($("detail"),"article","panel");
+  sideKey(panel,s,pair);
+  let services, choice=0;
+  if(mode==="pair"){
+    const flags=add(panel,"div","keys");flags.style.marginTop="12px";
+    for(const k of ["RAM","OAM","Picture","Bus"]){
+      if(k==="Bus"&&!p.bus)continue;
+      if(k==="RAM"&&!s.sample_count)continue;
+      const differs=r.failures.includes(k);
+      let result=differs?" differs":" matches";
+      if(k==="Picture"&&sides.some(t=>t.ticks[current].frame_sample==null))result=" missing";
+      if(k==="Bus"&&!r.wait.length&&!differs)result=" empty";
+      add(flags,"span",differs?"flag":"flag ok",k+result);
+    }
+    entries(panel,[
+      ["Wait frame",fmt(r.frame)],
+      ["Wait interrupts",fmt(r.wait_nmi_cycles)+" cycles · "+fmt(r.wait_nmi_count)+" NMI"],
+      ["Total wait call",fmt(r.wait_cycles)+" cycles"],
+      ["Foreground",fmt(r.foreground)+" cycles"+(item.transition?" *":"")],
+      ["Extra interrupts outside wait",fmt(r.active_nmi_count),r.active_nmi_count?"warn":""],
+    ]);
+    if(r.transfer){
+      const e=r.transfer[s.role?"candidate":"reference"];
+      add(panel,"p","warn","Transfer "+r.transfer.event+" in wait service "+r.transfer.ordinal+
+        (e?" · "+e.kind+" "+addr(e.address)+" = "+addr(e.value).slice(-2):" · missing on this side"));
+    }
+    if(item.transition)add(panel,"p","sub","* Transition excluded from ordinary foreground statistics.");
+    const hashes=add(panel,"details");add(hashes,"summary","","Timing and sample checksums");
+    entries(hashes,[["Wait entry",fmt(r.start)],["Resume",fmt(r.resume)],
+      ["RAM locations sampled",fmt(s.sample_count)],["OAM CRC32",r.oam_crc32],
+      ["Picture CRC32",r.frame_crc32||"Missing"],["Sample frame",fmt(r.frame_sample)]]);
+    services=r.wait.concat(r.active);
+    if(metric==="foreground"&&r.active.length)choice=r.wait.length;
+  }else if(mode==="frame"){
+    entries(panel,[["Frame",fmt(r.frame)],["Controller 1",input(r.pad[0])],["Controller 2",input(r.pad[1])],
+       ["Start cycle",fmt(r.start)],["Elapsed",fmt(r.cycles)+" cycles"],["Instructions",fmt(r.instructions)],
+       ["Lowest stack pointer",addr(r.min_sp)],["IRQ count",fmt(r.irq_count)],["Exclusive NMI time",fmt(r.nmi_cycles)]]);
+    services=r.services;
+    if(s.functions.length){
+      const functions=add(panel,"details");add(functions,"summary","","Program hotspots across the full run");
+      const body=table(functions,["Routine","Instructions","Cycles"]);
+      for(const f of s.functions.slice(0,30)){
+        const tr=row(body,[f.function,fmt(f.instructions),fmt(f.cycles)]);tr.firstChild.className="label";
+      }
+    }
+  }else services=[r];
+  if(!services.length){
+    add(panel,"p","sub","No completed interrupt started in this interval.");
+    return;
+  }
+  const part=add(panel,"div","service");
+  const heading=add(part,"div","card-title");
+  const name=add(heading,"h3","","Interrupt");
+  const detail=add(part,"div");
+  const render=k=>{
+    const e=services[k];
+    name.textContent="NMI "+fmt(e.ordinal);
+    detail.replaceChildren();
+    service(detail,s,e);
+  };
+  if(services.length>1){
+    const select=add(heading,"select");select.setAttribute("aria-label","Service in this interval");
+    setOptions(select,services.map((e,i)=>[i,(mode==="pair"?(e.wait?"Wait":"Extra")+" · ":"")+"#"+e.ordinal+" · "+fmt(e.cycles)+" cy"]));
+    select.value=String(choice);select.onchange=()=>render(+select.value);
+  }
+  render(choice);
+}
+function service(part,s,e){
+  const head=add(part,"div","row");
+  add(head,"span","readout",fmt(e.cycles)+" cycles");
+  const flags=add(head,"div","keys");
+  add(flags,"span",e.overrun?"flag":"flag ok",e.overrun?"Late return":"RTI in VBlank");
+  if(e.ppu_overrun)add(flags,"span","flag","Late PPU write");
+  if(e.pal_oam_dma?.overlaps)add(flags,"span","flag","DMA during PAL refresh");
+  if(e.pal_oam_cpu?.refresh_writes)add(flags,"span","flag","CPU write during PAL refresh");
+  const vec=e.vector_cycles??7;
+  const splits=[
+    ["Entry",vec,"#485764"],
+    ["Handler",e.exclusive_cycles-vec-e.oam_dma_cycles,"#00786d"],
+    ["OAM stall",e.oam_dma_cycles,"#d69836"],
+    ["Nested NMI",e.cycles-e.exclusive_cycles,"#8568a5"]
+  ];
+  const bar=add(part,"div","bar"), legend=add(part,"div","legend cost");
+  for(const [key,val,shade] of splits){
+    if(!val)continue;
+    const block=add(bar,"div");block.style.flexGrow=String(val);block.style.background=shade;
+    const tag=add(legend,"span");add(tag,"i").style.background=shade;
+    tag.append(key+" "+fmt(val));
+  }
+  const pal=e.pal_oam_dma;
+  const cpu=e.pal_oam_cpu, hit=cpu?.first_overlap;
+  entries(part,[
+    ["Handler PC",addr(e.pc)],
+    ["Vector start cycle",fmt(e.start)],
+    ["Entry after vector · line / dot",clock(e.scanline,e.dot)],
+    ["RTI · line / dot",clock(e.end_scanline,e.end_dot)],
+    ["Rendering on entry",e.rendering?"Enabled":"Disabled"],
+    ["Executed instructions",e.instructions==null?null:fmt(e.instructions)],
+    ["Sprite uploads",fmt(e.oam_transfers)],
+    ["DMC reads during DMA",e.oam_dmc_reads?fmt(e.oam_dmc_reads):null],
+    ["CPU writes to PPU",fmt(e.ppu_writes)],
+    ["Last PPU write · cycle",e.last_ppu_cycle==null?"None":fmt(e.last_ppu_cycle),e.ppu_overrun?"warn":""],
+    ["Last PPU write · line / dot",e.last_ppu_cycle==null?null:clock(e.last_ppu_scanline,e.last_ppu_dot)],
+    ["Last DMA · line / dot",pal?clock(pal.last_transfer.scanline,pal.last_transfer.dot):null],
+    ["DMA writes during PAL refresh",pal?fmt(pal.refresh_writes):null,pal?.refresh_writes?"warn":""],
+    ["Direct CPU writes to OAMDATA",cpu?fmt(cpu.writes):null],
+    ["CPU writes during PAL refresh",cpu?fmt(cpu.refresh_writes):null,cpu?.refresh_writes?"warn":""],
+    ["First CPU overlap · line / dot",hit?clock(hit.scanline,hit.dot):null],
+    ["First CPU overlap · bus",hit?addr(hit.addr)+" ← "+fmt(hit.value)+(hit.dummy?" · dummy write":""):null],
+    ["Last OAMDATA CPU write · line / dot",cpu?clock(cpu.last_write.scanline,cpu.last_write.dot):null],
+    ["Nested depth",e.depth||null]
+  ]);
+  if(e.line_costs?.length){
+    const d=add(part,"details","source");
+    add(d,"summary","",fmt(e.line_costs.length)+" source locations in this service");
+    const choices=add(d,"select");
+    choices.setAttribute("aria-label","Order source lines by cost");
+    setOptions(choices,[["work","Instruction cycles"],["total","With OAM stall"],["dma","Sprite DMA stall"],["hits","Retired instructions"]]);
+    const out=add(d,"div");
+    const refresh=()=>{
+      const key=choices.value;
+      const val=x=>({work:x[2]-x[3],total:x[2],dma:x[3],hits:x[1]})[key];
+      const lines=e.line_costs.slice().sort((a,b)=>val(b)-val(a)||a[0]-b[0]);
+      out.replaceChildren();
+      const body=table(out,["File / line","Ops","Work","DMA","Total"]);
+      for(const [id,hits,time,dma] of lines){
+        const source=s.sources[id];
+        const name=id&&source?source[0]+" / "+source[1]:"Unmapped";
+        const tr=row(body,[name,fmt(hits),fmt(time-dma),fmt(dma),fmt(time)]);
+        tr.firstChild.className="label";tr.firstChild.title="Source "+id;
+      }
+      add(out,"p","sub","Entry vectors and nested NMI bodies are separate. DMA is charged to the instruction that stalled.");
+    };
+    choices.onchange=refresh;d.ontoggle=()=>{if(d.open&&!out.childNodes.length)refresh()};
+  }else add(part,"p","sub","Add --nmi-costs when measuring to see source attribution.");
+}
+function sortRows(){
+  const pred=$("filter").value;
+  sorted=list.filter(r=>{
+    switch(pred){
+      case "flag":return r.issues.length;
+      case "late":return r.late;
+      case "regress":return r.change<0;
+      case "changed":return r.entry.failures.length;
+      case "transition":return r.transition;
+      default:return true;
+    }
+  });
+  switch($("order").value){
+    case "high":sorted.sort((a,b)=>b.values.at(-1)-a.values.at(-1));break;
+    case "win":sorted.sort((a,b)=>b.change-a.change);break;
+    case "loss":sorted.sort((a,b)=>a.change-b.change);break;
+  }
+  page=0;showTable();
+}
+function showTable(){
+  const paired=mode==="pair", start=page*pageSize, stop=Math.min(sorted.length,start+pageSize);
+  const wrap=$("table"),nav=$("pager");wrap.replaceChildren();nav.replaceChildren();
+  const labels=paired?["Reference","Candidate","Saved"]:["Cycles"];
+  const body=table(wrap,[$("unit").textContent,"Context",...labels,"Flags"]);
+  for(const r of sorted.slice(start,stop)){
+    const jump=el("button","",fmt(r.id+1));
+    jump.onclick=()=>{select(r.id);$("spot").scrollIntoView({block:"center"});$("chart").focus({preventScroll:true})};
+    const marks=r.issues.concat(r.transition?["Transition"]:[]).join(" · ");
+    const tr=row(body,[jump,r.title,...r.values.map(n=>fmt(n)),...(paired?[delta(r.change)]:[]),marks||"—"],r.id===current?"active":"");
+    tr.children[1].className="label";
+    if(r.issues.length)tr.lastChild.className="warn";
+    if(paired)tr.children[4].className=color(r.change);
+  }
+  add(nav,"span","sub",sorted.length?fmt(start+1)+"–"+fmt(stop)+" of "+fmt(sorted.length):"No matching records");
+  const panel=add(nav,"div","keys");
+  button(panel,"Previous",()=>{page--;showTable()},page===0);
+  button(panel,"Next",()=>{page++;showTable()},stop>=sorted.length);
+}
+function download(){
+  // Export numerical columns from this exact projection. Keep arbitrary
+  // filenames and segment labels out of spreadsheet formula contexts.
+  const two=mode==="pair";
+  const field=metric==="count"?"count":"cycles";
+  const head=two?["phase","wait","pad","reference_"+field,"candidate_"+field,"saved","transition","ram_changed","oam_changed","video_changed","bus_changed","late"]:
+    mode==="event"?["phase","service","frame","pc","start","cycles","exclusive","oam_stall","last_ppu","return_line","return_dot","late_return","late_ppu","refresh_writes","oam_cpu_writes","oam_cpu_refresh_writes","oam_cpu_first_overlap_cycle"]:
+    ["phase","record","frame","start","cycles","instructions","nmi_cycles","irq_count","min_sp","pad1","pad2"];
+  const csv=[head.join(",")];
+  for(const r of sorted){
+    const e=r.entry;
+    const values=two?[e.pad[0],...r.values,r.change,+e.transition,
+      series[0].sample_count?+e.failures.includes("RAM"):null,+e.failures.includes("OAM"),
+      +e.failures.includes("Picture"),p.bus?+e.failures.includes("Bus"):null,+r.late]:
+      mode==="event"?[e.frame,e.pc,e.start,e.cycles,e.exclusive_cycles,e.oam_dma_cycles,
+        e.last_ppu_cycle,e.end_scanline,e.end_dot,+e.overrun,+e.ppu_overrun,e.pal_oam_dma?.refresh_writes,e.pal_oam_cpu?.writes,e.pal_oam_cpu?.refresh_writes,e.pal_oam_cpu?.first_overlap?.cycle]:
+      [e.frame,e.start,e.cycles,e.instructions,e.nmi_cycles,e.irq_count,e.min_sp,...e.pad];
+    csv.push([series[0].config.phase,r.id+1,...values].join(","));
+  }
+  const a=el("a");
+  a.download="forge-"+metric+"-phase-"+series[0].config.phase+".csv";
+  a.href=URL.createObjectURL(new Blob([csv.join("\r\n")+"\r\n"],{type:"text/csv;charset=utf-8"}));
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+setOptions($("phase"),panels.map((p,i)=>[i,"Offset "+p.sides[0].config.phase]));
+$("phase").hidden=$("phaseLabel").hidden=panels.length<2;
+$("phase").onchange=e=>choosePhase(+e.target.value,true);
+$("scrub").oninput=e=>select(+e.target.value-1);
+$("jump").onchange=e=>select(+e.target.value-1);
+$("prev").onclick=()=>select(current-1);
+$("next").onclick=()=>select(current+1);
+$("filter").onchange=$("order").onchange=sortRows;
+$("metric").onchange=()=>changeMetric(mode==="pair"&&/^(wait|span|count|foreground)$/.test($("metric").value)?current:0);
+$("export").onclick=download;
+$("scale").onchange=chart;
+$("chart").onpointerdown=e=>{if(list.length){$("chart").setPointerCapture(e.pointerId);pickAt(e)}};
+$("chart").onpointermove=e=>{if(e.buttons===1&&list.length)pickAt(e)};
+$("chart").onkeydown=e=>{
+  const to={ArrowRight:current+1,ArrowLeft:current-1,Home:0,End:list.length-1,PageDown:current+pageSize,PageUp:current-pageSize}[e.key];
+  if(to!==undefined){e.preventDefault();select(to)}
+};
+window.addEventListener("resize",chart);
+window.addEventListener("beforeprint",chart);
+choosePhase(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+// MMC3 mode 0, 8 KiB of CHR RAM in linear order. Include std/nes.ax
+// and std/mmc3.ax first. Initialize both before calling an asset's upload.
+// Use only while the display and NMI are off. All calls run in fixed PRG.
+// Each page fills exactly one PPU slot from $0000 through $1FFF.
+
+assert target_mapper() == 4
+assert target_chr_kib() == 0
+
+zp mmc3_src: ptr8
+zp mmc3_rows: u8
+zp mmc3_left: u16
+zp mmc3_ok: u8
+
+@only(foreground) @mask_irq
+fn mmc3_copy_page(mmc3_tag: u8, mmc3_lo: u8, mmc3_hi: u8, mmc3_dest: u8) -> bool {
+    if nes_running != 0 || nes_pending != 0 || mmc3_dest >= 8 { return false }
+    if mmc3_prg_count != u8(target_prg_kib() >> 3) || mmc3_chr_count != 8 { return false }
+    if mmc3_tag >= $C0 || mmc3_hi < $80 || mmc3_hi >= $A0 { return false }
+    if (mmc3_tag & $3F) >= (mmc3_prg_count -% 2) { return false }
+    local old_prg: u8 = mmc3_bank_8000
+    if !mmc3_prg_8000(mmc3_tag & $3F) { return false }
+    mmc3_src = ptr8(mmc3_lo, mmc3_hi)
+    nes_ctrl_port = 0
+    nes_latch = nes_status_port
+    nes_addr_port = mmc3_dest << 2
+    nes_addr_port = 0
+    mmc3_ok = 1
+    if mmc3_tag < $40 { mmc3_raw_page() }
+    else {
+        if mmc3_tag < $80 { mmc3_run_page() }
+        else { mmc3_plane_page() }
+    }
+    if !mmc3_prg_8000(old_prg) { return false }
+    return mmc3_ok != 0
+}
+
+// Four groups of 256 bytes. Y wraps after a whole group, so only
+// the high byte of the source pointer needs to advance.
+@only(foreground)
+fn mmc3_raw_page() {
+    asm {
+        ldy #0
+        ldx #4
+    page_raw_block:
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        lda (mmc3_src),y
+        sta $2007
+        iny
+        bne page_raw_block
+        inc mmc3_src+1
+        dex
+        bne page_raw_block
+    }
+}
+
+// RLE1. Reject a malformed tag before it can overrun the destination.
+// With positive counts this terminates even for a damaged packet stream.
+@only(foreground)
+fn mmc3_run_page() {
+    mmc3_left = 1024
+    asm {
+        ldy #0
+    page_packet:
+        lda (mmc3_src),y
+        beq page_run_end
+        cmp #128
+        bcc page_literal_count
+        sbc #125
+        tax
+        lda #1
+        bne page_run_check
+    page_literal_count:
+        tax
+        lda #0
+    page_run_check:
+        sta mmc3_rows
+        stx mmc3_ok
+        sec
+        lda mmc3_left
+        sbc mmc3_ok
+        sta mmc3_left
+        bcs page_valid
+        dec mmc3_left+1
+        bmi page_run_fail
+    page_valid:
+        lda mmc3_rows
+        bne page_run_read
+    page_literal:
+        iny
+        bne page_lit_byte
+        inc mmc3_src+1
+    page_lit_byte:
+        lda (mmc3_src),y
+        sta $2007
+        dex
+        bne page_literal
+        jmp page_advance
+    page_run_read:
+        iny
+        bne page_run_value
+        inc mmc3_src+1
+    page_run_value:
+        cpx #16
+        bcc page_read_tail
+        txa
+        and #7
+        sta mmc3_rows
+        txa
+        lsr a
+        lsr a
+        lsr a
+        tax
+        lda (mmc3_src),y
+    page_fill_eight:
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        dex
+        bne page_fill_eight
+        ldx mmc3_rows
+        beq page_advance
+        bne page_fill
+    page_read_tail:
+        lda (mmc3_src),y
+    page_fill:
+        sta $2007
+        dex
+        bne page_fill
+    page_advance:
+        iny
+        bne page_packet
+        inc mmc3_src+1
+        jmp page_packet
+    page_run_end:
+        lda mmc3_left
+        ora mmc3_left+1
+        bne page_run_fail
+        lda #1
+        bne page_record
+    page_run_fail:
+        lda #0
+    page_record:
+        sta mmc3_ok
+    }
+}
+
+// One bit per row, top row first. A set bit reuses the previous row,
+// initially zero in each bitplane. Exactly 128 planes are consumed.
+// A mask plus its eight possible literals advances Y by at most nine.
+// Rebase at Y >= 247, so every in-plane INY stays in range. $FF and $7F
+// are the two constant-plane forms and skip all eight per-row decisions.
+@only(foreground)
+fn mmc3_plane_page() {
+    asm {
+        ldy #0
+        ldx #128
+    page_next_plane:
+        cpy #247
+        bcc page_read_mask
+        tya
+        clc
+        adc mmc3_src
+        sta mmc3_src
+        bcc page_new_base
+        inc mmc3_src+1
+    page_new_base:
+        ldy #0
+    page_read_mask:
+        lda (mmc3_src),y
+        iny
+        cmp #$FF
+        beq page_plane_zero
+        cmp #$7F
+        bne page_plane_bits
+        lda (mmc3_src),y
+        iny
+        jmp page_plane_fill
+    page_plane_zero:
+        lda #0
+    page_plane_fill:
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        sta $2007
+        dex
+        bne page_next_plane
+        jmp page_planes_done
+    page_plane_bits:
+        sta mmc3_rows
+        lda #0
+        asl mmc3_rows
+        bcs page_repeat_0
+        lda (mmc3_src),y
+        iny
+    page_repeat_0:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_1
+        lda (mmc3_src),y
+        iny
+    page_repeat_1:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_2
+        lda (mmc3_src),y
+        iny
+    page_repeat_2:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_3
+        lda (mmc3_src),y
+        iny
+    page_repeat_3:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_4
+        lda (mmc3_src),y
+        iny
+    page_repeat_4:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_5
+        lda (mmc3_src),y
+        iny
+    page_repeat_5:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_6
+        lda (mmc3_src),y
+        iny
+    page_repeat_6:
+        sta $2007
+        asl mmc3_rows
+        bcs page_repeat_7
+        lda (mmc3_src),y
+        iny
+    page_repeat_7:
+        sta $2007
+        dex
+        beq page_planes_done
+        jmp page_next_plane
+    page_planes_done:
+    }
+}

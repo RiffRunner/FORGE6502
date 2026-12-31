@@ -1,0 +1,25 @@
+// Round a decaying meter up for the score and keep its floor for next tick.
+// Carry from a right shift is part of the arithmetic, including on $FF.
+target nes { mapper = nrom }
+
+@at($08) zp meter: u8 = 255
+@at($09) zp bonus: u8 = 37
+@at($0A) zp score: u8
+@at($0320) ram phase: u8 = 129
+@at($0340) ram next: u8
+
+@cycles(max=160)
+fn settle() {
+    score = bonus +% (meter >> 1) +% (meter & 1)
+    meter >>= 1
+    next = bonus +% ((phase >> 1) | $80) +% (phase & 1)
+    phase = (phase >> 1) | $80
+}
+
+@reset
+fn boot() {
+    label start_score
+    settle()
+    label done_score
+    loop {}
+}

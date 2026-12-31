@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>NES MMC Blaster Lite · Cartridge planner · FORGE6502</title>
+<style>
+@@CSS@@
+</style>
+</head>
+<body>
+<header><div class="frame mast">
+<div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M3 2h27v7H10v5h14v6H10v10H3z"/><path fill="#f0b165" d="M15 24h9v6h-9z"/></svg>FORGE<span>6502</span></div>
+<span class="bread">NES &nbsp; / &nbsp; Cartridge planner</span>
+<span class="local"><b></b> Offline</span>
+</div></header>
+<main class="frame">
+<section class="intro">
+<div><div class="kicker">RetroStage &nbsp; / &nbsp; NES MMC Blaster Lite</div>
+<h1>What fits on your cart?</h1>
+<p>Each flash chip holds 512 KiB. The mapper determines how much of each chip a game can reach. A combo runs one mapper at a time.</p></div>
+<svg viewBox="0 0 280 112" role="img" aria-label="Illustration of the installed program and graphics flash chips">
+ <g fill="none" stroke="#4a847b" stroke-width="1.2">
+ <path fill="#154a44" stroke="#39756c" d="M3 8h274v86h-22v14H25V94H3Z"/>
+ <path d="M18 16h55l13 13m174-13h-55l-14 14M40 90H19V53m242-24v54h-19M65 58v23l10 10v15m16 0V93l-9-9V69m110 35V83h17V60m-11 44V89h18V60m-50 44V75l-15-15m-33 42V73l13-13M163 34l9-9V9M114 30V9"/>
+ <g stroke="#85aca6" stroke-width="7" stroke-dasharray="3 5">
+  <path d="M30 30h73M30 71h73M183 30h73M183 71h73M125 36h31M125 65h31"/>
+ </g>
+ <path stroke="#f4bb70" stroke-width="10" stroke-dasharray="5 3" d="M30 101H251"/>
+ <g fill="#0a1c24" stroke="#698a8a"><rect x="26" y="30" width="79" height="41" rx="4"/><rect x="176" y="30" width="79" height="41" rx="4"/><rect x="119" y="36" width="43" height="29" rx="3"/></g>
+ </g>
+ <g text-anchor="middle" fill="#eef8f2" font-family="monospace" font-size="11" font-weight="bold">
+  <text x="65" y="47">PRG</text><text x="65" y="61" fill="#5ce0c3">512 KiB</text>
+  <text x="215" y="47">CHR</text><text x="215" y="61" fill="#f3b574">512 KiB</text><text x="140" y="54" font-size="8">MAPPER</text>
+ </g>
+</svg>
+</section>
+<noscript>Enable JavaScript for the local calculator or run forge cart --prg 512 --chr 512 in your terminal.</noscript>
+<section id="check" hidden class="panel" aria-label="Original command result">
+<div class="kicker">Original FORGE check <span id="checkStatus"></span></div>
+<h2 id="checkTitle"></h2><div id="checkNotes"></div>
+</section>
+<section class="panel form" aria-labelledby="sizes">
+<div class="line"><h2 id="sizes">Game size</h2><button type="button" class="textBtn" id="reset">Reset sizes ↺</button></div>
+<div class="sizes">
+ <label for="prg"><span><b class="teal"></b> PRG <small>Program ROM</small></span>
+ <span class="number"><input id="prg" type="number" min="16" max="65536" step="16" value="512" inputmode="numeric"> KiB</span></label>
+ <label for="chr"><span><b class="amber"></b> CHR <small>Graphics ROM</small></span>
+ <span class="number"><input id="chr" type="number" min="0" max="65536" step="8" value="512" inputmode="numeric"> KiB</span></label>
+</div>
+<div class="presets" aria-label="Common layouts">
+ <button data-plan="512,512">512 + 512</button>
+ <button data-plan="512,256">512 + 256</button>
+ <button data-plan="256,512">256 + 512</button>
+ <button data-plan="512,0">512 + CHR RAM</button>
+</div>
+<p class="errors" id="errors" role="alert" hidden></p>
+<div class="result" aria-live="polite" aria-atomic="true">
+ <div class="score"><strong id="fits"></strong><span id="total"></span></div>
+ <div><h3 id="summary"></h3><p id="guidance"></p></div>
+</div>
+</section>
+<div class="workspace">
+<section class="panel matrix" aria-labelledby="matrixTitle">
+<div class="line"><h2 id="matrixTitle">Mapper limits</h2><span class="units">KiB</span></div>
+<p class="hint">Select a row to inspect its limits. Each bar shows the accessible part of a 512 KiB chip.</p>
+<table><thead><tr><th scope="col">Mapper</th><th scope="col" class="prg">PRG</th><th scope="col" class="chr">CHR</th><th scope="col">Size check</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="hint footnote">These are ROM ceilings. Smaller images can still need specific sizes, RAM, save support, mirroring or mapper wiring. Check the exact image with <code>forge cart game.nes --strict</code>.</p>
+</section>
+<div class="detail">
+<section class="panel inspect" aria-labelledby="picked">
+<div class="line"><div class="kicker">Selected profile</div><span class="tag" id="mapperId"></span></div>
+<h2 id="picked"></h2><p id="note"></p>
+<div id="headroom"></div>
+<div id="commands" hidden><p class="kicker">Example project</p><code id="command"></code></div>
+</section>
+<section class="panel bits" aria-labelledby="bitTitle">
+<div class="kicker">Mapper 4 &nbsp; / &nbsp; 1 KiB window</div>
+<h2 id="bitTitle">The ninth CHR bit</h2>
+<p>Try a page in the second half. MMC3 can write eight bank bits. Page 256 needs a ninth bit on CHR address line A18.</p>
+<label class="line slider-label" for="page"><span>Requested CHR page</span><output for="page" id="pageLabel">256</output></label>
+<input type="range" id="page" min="0" max="511" value="256" step="1">
+<div id="pageKeys" class="line"><button data-page="0">0</button><button data-page="255">255</button><button data-page="256">256</button><button data-page="511">511</button></div>
+<div class="bitLabels"><span>A18</span><span>8 bits at $8001</span></div>
+<div id="binary" aria-hidden="true"></div>
+<div id="meaning" aria-live="polite"></div>
+<div class="compare"><strong>Other hardware</strong>
+<p>SL-5020B (12:0) adds a latch at $4132. D0 sets A18 for the lower pattern table and D4 for the upper table. This circuit is absent from standard MMC3.</p>
+<div class="readings"><span>MMC3 · 4</span><b id="inner"></b><span>SL-5020B · 12</span><b id="outer"></b></div></div>
+<p class="hint">The $8000 mode bit swaps window positions. It leaves all bank numbers unchanged.</p>
+</section>
+</div>
+</div>
+<section class="panel evidence">
+<div class="kicker">Independent emulator check</div>
+<h2>Every program and graphics bank pairing</h2>
+<p>FORGE and Mesen 2.1.1 read unique tags from 8 KiB PRG pages and 1 KiB CHR pages. The oversized mapper 4 control reached exactly as many pairs as the standard image.</p>
+<div class="measure">
+<div><strong>16,384</strong>MMC3 &nbsp;·&nbsp; 512 + 256<br>64 × 256 pages</div>
+<div><strong>16,384</strong>Oversized MMC3 &nbsp;·&nbsp; 512 + 512<br>64 × 256 reachable</div>
+<div><strong>32,768</strong>SL-5020B &nbsp;·&nbsp; 512 + 512<br>64 × 512 pages</div>
+</div>
+<p>No physical hardware was tested. The oversized control is only for emulation. Neither SL-5020B nor MMC5 appears on the Lite mapper list.</p>
+</section>
+<footer><strong>Register references</strong> <a href="https://retrostage.net/?product=nes-mmc-blaster-lite">RetroStage</a> <a href="https://www.nesdev.org/wiki/MMC3">MMC3</a> <a href="https://www.nesdev.org/wiki/MMC3_pinout">Pinout</a> <a href="https://www.nesdev.org/wiki/INES_Mapper_012">Mapper 12</a> <a href="https://www.nesdev.org/wiki/VRC4">VRC4</a> <a href="https://www.nesdev.org/wiki/Sunsoft_FME-7">FME-7</a> <a href="https://www.nesdev.org/wiki/MMC5">MMC5</a><p>Use <code>forge doc cartridges</code> for offline guidance. Only the reference links use a network connection.</p></footer>
+</main>
+<script type="application/json" id="payload">@@DATA@@</script>
+<script>
+@@JS@@
+</script>
+</body>
+</html>

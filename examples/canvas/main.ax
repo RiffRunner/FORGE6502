@@ -1,0 +1,87 @@
+// Blank canvas. Move the ship with the D-pad.
+// Edit the background in Scene and the ship in Tiles.
+const SPEED: u8 = 2
+assert SPEED >= 1 && SPEED <= 8
+
+target nes {
+    mapper = nrom
+    prg = 32KiB
+    chr = 8KiB
+    region = ntsc
+}
+
+include "std/nes.ax"
+chr(0, 0) = incbin("tiles.chr")
+rom room: [u8; 1024] = incbin("scene.nam")
+zp player_x: u8 = 120
+zp player_y: u8 = 112
+
+fn update() {
+    if (nes_pad1 & NES_LEFT) != 0  { player_x -%= SPEED }
+    if (nes_pad1 & NES_RIGHT) != 0 { player_x +%= SPEED }
+    if (nes_pad1 & NES_UP) != 0    { player_y -%= SPEED }
+    if (nes_pad1 & NES_DOWN) != 0  { player_y +%= SPEED }
+    if player_x < 8 { player_x = 8 }
+    if player_x > 232 { player_x = 232 }
+    if player_y < 8 { player_y = 8 }
+    if player_y > 216 { player_y = 216 }
+}
+
+fn draw() {
+    nes_sprite(0, player_x, player_y, 1, 0)
+    nes_sprite(1, player_x +% 8, player_y, 2, 0)
+    nes_sprite(2, player_x, player_y +% 8, 3, 0)
+    nes_sprite(3, player_x +% 8, player_y +% 8, 4, 0)
+}
+
+@reset
+fn start() {
+    nes_boot()
+    background()
+    nes_clear_oam()
+    draw()
+    nes_video_on()
+    loop {
+        nes_wait()
+        nes_poll()
+        update()
+        draw()
+        nes_publish()
+    }
+}
+
+@nmi
+fn refresh() {
+    if nes_nmi_begin() { nes_nmi_end() }
+}
+
+// Four sets of background colors, then the ship.
+const COLORS: [u8; 20] = [
+    $0F, $01, $12, $22,
+    $0F, $01, $14, $24,
+    $0F, $01, $16, $27,
+    $0F, $01, $2C, $30,
+    $0F, $11, $2C, $30
+]
+
+fn background() {
+    nes_patterns(1, 0)
+    local i: u8 = 0
+    while i < 20 {
+        nes_palette(i, COLORS[i])
+        i +%= 1
+    }
+    nes_latch = nes_status_port
+    nes_addr_port = $20
+    nes_addr_port = 0
+    local data: ptr8 = addr(room)
+    repeat 4 {
+        i = 0
+        loop {
+            nes_data_port = data[i]
+            i +%= 1
+            if i == 0 { break }
+        }
+        data +%= 256
+    }
+}

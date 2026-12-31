@@ -1,0 +1,25 @@
+// Split a 32 by 30 metatile coordinate into nametable address fields.
+target nes { mapper = nrom }
+@page const base_row: [u8; 30] = table(n, n % 15)
+@page const high_row: [u8; 30] = table(n, ((n / 15) << 3) | (base_row[n] >> 2))
+@page const low_row: [u8; 30] = table(n, base_row[n] << 6)
+@page const high_col: [u8; 32] = table(n, $20 | ((n & 16) >> 2))
+@page const low_col: [u8; 32] = table(n, (n & 15) << 1)
+@range(0,31) zp x: u8 = 31
+@range(0,29) zp y: u8 = 29
+zp top: u8
+zp bottom: u8
+
+@cycles(max=90) @stack(max=2)
+fn project() {
+    top = high_col[x] | high_row[y]
+    bottom = low_col[x] | low_row[y]
+}
+
+@reset
+fn main() {
+    label begin
+    project()
+    label ready
+    loop {}
+}

@@ -1,0 +1,195 @@
+// Each row supplies four related backgrounds for the panorama, clouds,
+// water and instrument panel. Palette entries 0/4/8/12 share the backdrop.
+const themes: [u8; 128] = [
+    $0F,$11,$27,$38, $0F,$02,$11,$31, $0F,$02,$11,$27, $0F,$01,$11,$38,
+    $0F,$14,$25,$37, $0F,$03,$14,$35, $0F,$04,$14,$25, $0F,$04,$24,$38,
+    $0F,$16,$27,$30, $0F,$06,$16,$36, $0F,$06,$16,$27, $0F,$06,$27,$30,
+    $0F,$1C,$2B,$39, $0F,$0C,$1C,$31, $0F,$0C,$1C,$2B, $0F,$0C,$2B,$39,
+    $0F,$12,$22,$31, $0F,$02,$12,$31, $0F,$01,$12,$31, $0F,$02,$22,$31,
+    $0F,$04,$14,$34, $0F,$02,$04,$24, $0F,$02,$04,$24, $0F,$04,$24,$34,
+    $0F,$01,$11,$30, $0F,$0C,$01,$21, $0F,$0C,$01,$21, $0F,$01,$11,$31,
+    $0F,$13,$24,$3A, $0F,$03,$13,$33, $0F,$03,$13,$24, $0F,$03,$24,$3A
+]
+const ink: [u8; 16] = [
+    $0F,$0F,$16,$38, $0F,$0F,$28,$30, $0F,$0F,$2A,$30, $0F,$0F,$16,$26
+]
+zp cursor: u8
+
+zp scene_colors: [u8; 16]
+zp scene_pending: u8
+zp visible_chart: u8
+
+// The foreground only writes the staged view while it owns the OAM buffer.
+// nes_publish transfers both together. If publication is late, keep the
+// entire previous display. One interrupt commits the selected picture.
+@nmi @opt(speed) @cycles(max=920) @ppu_by(880) @oam_by(600) @stack(max=8)
+fn flip() {
+    if nes_nmi_begin() {
+        if scene_pending != 0 {
+            label commit_scene
+            if vista_commit() {
+                label selector_done
+                nes_addr_port = $3F
+                nes_addr_port = 0
+                repeat 16 as color {
+                    nes_data_port = scene_colors[color]
+                }
+                // Leave palette space through $3F00 before restoring scroll.
+                nes_addr_port = $3F
+                nes_addr_port = 0
+                nes_addr_port = 0
+                nes_addr_port = 0
+                visible_chart = chart
+                scene_pending = 0
+            }
+            label scene_set
+        }
+        nes_nmi_end()
+    }
+}
+
+// Populate the unchanging 32 x 30 tile map, attributes and sprite palette
+// once before rendering. CHR is read directly from the cartridge.
+fn setup_display() {
+    nes_latch = nes_status_port
+    nes_addr_port = $20
+    nes_addr_port = 0
+    local src: ptr8 = addr(islands)
+    local size: u8 = 4
+    while size != 0 {
+        local i: u8 = 0
+        loop {
+            nes_data_port = src[i]
+            i +%= 1
+            if i == 0 { break }
+        }
+        src +%= 256
+        size -%= 1
+    }
+    nes_addr_port = $3F
+    nes_addr_port = $10
+    local ink_id: u8 = 0
+    while ink_id < 16 {
+        nes_data_port = ink[ink_id]
+        ink_id +%= 1
+    }
+    nes_addr_port = $3F
+    nes_addr_port = 0
+    nes_addr_port = 0
+    nes_addr_port = 0
+}
+
+fn stamp(left: u8, top: u8, pattern: u8, pal: u8) {
+    nes_oam[cursor] = top -% 1
+    nes_oam[cursor +% 1] = pattern
+    nes_oam[cursor +% 2] = pal
+    nes_oam[cursor +% 3] = left
+    cursor +%= 4
+}
+
+fn strip(first: u8, sy: u8, color: u8) {
+    local u: u8 = 96
+    repeat 8 {
+        stamp(u,sy,first,color)
+        first +%= 1
+        u +%= 8
+    }
+}
+
+fn digits(n: u8, left_edge: u8, ny: u8, wide: bool) {
+    local h: u8 = 0
+    if n >= 100 { h = 1 n -%= 100 }
+    if wide {
+        stamp(left_edge,ny,S_N0 +% h,1)
+        left_edge +%= 8
+    }
+    local tens: u8 = 0
+    while n >= 10 { n -%= 10 tens +%= 1 }
+    stamp(left_edge,ny,S_N0 +% tens,1)
+    stamp(left_edge +% 8,ny,S_N0 +% n,1)
+}
+
+fn number_row() {
+    local q: u8 = 0
+    while q < 4 {
+        stamp(102 +% (q << 3),211,S_COUNT +% q,2)
+        q +%= 1
+    }
+    digits(chart +% 1,131,211,true)
+    if delivered_here() { stamp(164,211,S_GOT,2) }
+}
+
+fn bird() {
+    local ship: u8 = planes[chart]
+    if (tick & 4) != 0 { ship +%= 6 }
+    local wing: u8 = y -% 7
+    if mode == MAP { wing +%= wave[(tick >> 2) & 15] }
+    repeat 2 {
+        stamp(x -% 12,wing,ship,0)
+        stamp(x -% 4,wing,ship +% 1,0)
+        stamp(x +% 4,wing,ship +% 2,0)
+        ship +%= 3
+        wing +%= 8
+    }
+}
+
+fn parcel(u: u8, v: u8, bit: u8) {
+    local diamond: u8 = S_LAMP
+    if (tick & 15) < 3 { diamond = S_FLASH }
+    if (points & bit) == 0 {
+        stamp(u -% 4,v -% 4,diamond,2)
+    }
+}
+
+fn draw() {
+    cursor = 0
+    if mode == MAP {
+        strip(S_TITLE,21,1)
+        strip(S_TITLE +% 8,29,1)
+        strip(S_SKY,41,2)
+        strip(S_FLY,185,1)
+        strip(S_SWITCH,198,2)
+    } else {
+        if mode == FLY {
+            local j: u8 = 0
+            while j < 5 {
+                stamp(102 +% (j << 3),24,S_CLOCK +% j,2)
+                j +%= 1
+            }
+            digits(seconds,138,24,false)
+            local bit: u8 = 1
+            local slot_x: u8 = 111
+            repeat 3 {
+                if (points & bit) != 0 { stamp(slot_x,39,S_GOT,2) }
+                else { stamp(slot_x,39,S_DOT,1) }
+                bit = bit << 1
+                slot_x +%= 13
+            }
+            if (tick & 8) != 0 { stamp(mine_x -% 4,mine_y -% 4,S_MINE,3) }
+            else { stamp(mine_x -% 4,mine_y -% 4,S_MINE2,3) }
+            strip(S_DASH,185,1)
+            strip(S_HOME,198,2)
+        } else {
+            if mode == WON {
+                if delivered == 128 { strip(S_FINISH,30,2) }
+                else { strip(S_ARRIVED,30,2) }
+                strip(S_NEXT,185,1)
+            } else {
+                strip(S_TIMEOUT,30,3)
+                strip(S_RETRY,185,1)
+            }
+            strip(S_HOME,198,2)
+        }
+    }
+    number_row()
+    if mode != FLY || (immunity & 4) == 0 { bird() }
+    parcel(72,lamp1,1)
+    parcel(143,lamp2,2)
+    parcel(211,lamp3,4)
+    if flash > 0 && mode != MAP { stamp(x -% 14,y -% 4,S_BURST,1) }
+    label sprites_done
+    while cursor != 0 {
+        nes_oam[cursor] = $FF
+        cursor +%= 4
+    }
+}

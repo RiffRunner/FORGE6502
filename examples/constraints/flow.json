@@ -1,0 +1,12 @@
+[
+  {"name":"mix both inputs and publish the result","steps":[
+    {"until":"end_update"},
+    {"expect":"origin == 37"},
+    {"expect":"left == 123"},
+    {"expect":"right == 123"},
+    {"expect":"tilt == 41"},
+    {"expect":"bias == 10"},
+    {"expect":"correction == 4"},
+    {"expect":"published == 178"}
+  ]}
+]

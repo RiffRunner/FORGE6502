@@ -1,0 +1,269 @@
+// PPU, OAM and two standard controllers. Include once at file scope.
+// Call nes_boot at reset, then prepare and publish frames from foreground.
+// In NMI call nes_nmi_begin, optional uploads, then nes_nmi_end.
+
+@access(write) reg nes_ctrl_port: u8 = $2000
+@access(write) reg nes_mask_port: u8 = $2001
+@access(read) reg nes_status_port: u8 = $2002
+@access(write) reg nes_oam_addr_port: u8 = $2003
+@access(write) reg nes_scroll_port: u8 = $2005
+@access(write) reg nes_addr_port: u8 = $2006
+@access(rw) reg nes_data_port: u8 = $2007
+@access(write) reg nes_dmc_port: u8 = $4010
+@access(write) reg nes_dma_port: u8 = $4014
+@access(rw) reg nes_channels_port: u8 = $4015
+@access(rw) reg nes_pad_port1: u8 = $4016
+@access(rw) reg nes_pad_port2: u8 = $4017
+
+const NES_A: u8 = $80
+const NES_B: u8 = $40
+const NES_SELECT: u8 = $20
+const NES_START: u8 = $10
+const NES_UP: u8 = $08
+const NES_DOWN: u8 = $04
+const NES_LEFT: u8 = $02
+const NES_RIGHT: u8 = $01
+
+@at($0200) @page ram nes_oam: [u8; 256]
+zp nes_frame: u8
+zp nes_pending: u8
+zp nes_running: u8
+zp nes_stopping: u8
+zp nes_ctrl: u8
+zp nes_mask: u8
+zp nes_scroll_x: u8
+zp nes_scroll_y: u8
+zp nes_pad1: u8
+zp nes_pad2: u8
+zp nes_pressed1: u8
+zp nes_pressed2: u8
+zp nes_released1: u8
+zp nes_released2: u8
+
+// Foreground-only scratch. The NMI has its own latch sink.
+zp nes_index: u8
+zp nes_sample1: u8
+zp nes_sample2: u8
+ram nes_first1: u8
+ram nes_first2: u8
+ram nes_second1: u8
+ram nes_second2: u8
+ram nes_latch: u8
+ram nes_nmi_latch: u8
+
+fn nes_boot() {
+    nes_ctrl_port = 0
+    nes_mask_port = 0
+    nes_pad_port2 = $40
+    nes_dmc_port = 0
+    nes_channels_port = 0
+    // Discard stale VBlank before waiting for two fresh edges.
+    nes_latch = nes_status_port
+    // A two-edge counter also advances the polling phase on Dendy.
+    // A tight empty loop can read $2002 every 11 or 13 cycles, divisors
+    // of one 35464-cycle Dendy frame, and repeatedly suppress VBlank.
+    nes_index = 2
+    while nes_index != 0 {
+        if (nes_status_port & $80) != 0 { nes_index -%= 1 }
+    }
+    nes_ctrl_port = 0
+    nes_mask_port = 0
+    nes_frame = 0
+    nes_pending = 0
+    nes_running = 0
+    nes_stopping = 0
+    nes_ctrl = $80
+    nes_mask = $1E
+    nes_scroll_x = 0
+    nes_scroll_y = 0
+    nes_pad1 = 0
+    nes_pad2 = 0
+    nes_pressed1 = 0
+    nes_pressed2 = 0
+    nes_released1 = 0
+    nes_released2 = 0
+    nes_clear_oam()
+}
+
+// Direct VRAM writes are for forced blank only. No partial fill on error.
+fn nes_fill(nes_to: u16, nes_value: u8, nes_size: u16) -> bool {
+    if nes_running != 0 || nes_to < $2000 || nes_to >= $3000 { return false }
+    if nes_size == 0 || nes_size > $1000 { return false }
+    if nes_to +% nes_size > $3000 { return false }
+    nes_latch = nes_status_port
+    nes_addr_port = hi(nes_to)
+    nes_addr_port = u8(nes_to)
+    while nes_size != 0 {
+        nes_data_port = nes_value
+        nes_size -%= 1
+    }
+    return true
+}
+
+fn nes_palette(nes_slot: u8, nes_color: u8) -> bool {
+    if nes_running != 0 || nes_slot >= 32 || nes_color >= 64 { return false }
+    nes_latch = nes_status_port
+    nes_addr_port = $3F
+    nes_addr_port = nes_slot
+    nes_data_port = nes_color
+    // Leave palette space via $3F00 to avoid the palette corruption erratum.
+    nes_addr_port = $3F
+    nes_addr_port = 0
+    nes_addr_port = 0
+    nes_addr_port = 0
+    return true
+}
+
+// Stage a scroll position in a 512 x 480 pixel nametable rectangle.
+fn nes_scroll(nes_x: u16, nes_y: u16) -> bool {
+    if nes_pending != 0 || nes_x >= 512 || nes_y >= 480 { return false }
+    nes_ctrl = (nes_ctrl & $FC) | hi(nes_x)
+    if nes_y >= 240 {
+        nes_ctrl = nes_ctrl | 2
+        nes_y -%= 240
+    }
+    nes_scroll_x = u8(nes_x)
+    nes_scroll_y = u8(nes_y)
+    return true
+}
+
+fn nes_patterns(nes_bg: u8, nes_spr: u8) -> bool {
+    if nes_pending != 0 || nes_bg > 1 || nes_spr > 1 { return false }
+    nes_ctrl = (nes_ctrl & $E7) | (nes_bg << 4) | (nes_spr << 3)
+    return true
+}
+
+fn nes_layers(nes_flags: u8) -> bool {
+    if nes_pending != 0 { return false }
+    nes_mask = nes_flags
+    return true
+}
+
+fn nes_clear_oam() -> bool {
+    if nes_pending != 0 { return false }
+    nes_index = 0
+    loop {
+        nes_oam[nes_index] = $FF
+        nes_index +%= 1
+        if nes_index == 0 { break }
+    }
+    return true
+}
+
+// Accept visible top-left coordinates. OAM stores Y minus one.
+fn nes_sprite(nes_slot: u8, nes_x: u8, nes_y: u8, nes_tile: u8, nes_attr: u8) -> bool {
+    if nes_pending != 0 || nes_slot >= 64 || nes_y == 0 || nes_y >= 240 { return false }
+    nes_index = nes_slot << 2
+    nes_oam[nes_index] = nes_y -% 1
+    nes_oam[nes_index +% 1] = nes_tile
+    nes_oam[nes_index +% 2] = nes_attr & $E3
+    nes_oam[nes_index +% 3] = nes_x
+    return true
+}
+
+fn nes_hide(nes_slot: u8) -> bool {
+    if nes_pending != 0 || nes_slot >= 64 { return false }
+    nes_oam[nes_slot << 2] = $FF
+    return true
+}
+
+// Every sample strobes once and reads exactly eight bits from both ports.
+@reads(nes_pad_port1,nes_pad_port2,nes_sample1,nes_sample2)
+@writes(nes_pad_port1,nes_sample1,nes_sample2)
+fn nes_sample() {
+    nes_pad_port1 = 1
+    nes_pad_port1 = 0
+    nes_sample1 = 0
+    nes_sample2 = 0
+    repeat 8 {
+        nes_sample1 = (nes_sample1 << 1) | (nes_pad_port1 & 1)
+        nes_sample2 = (nes_sample2 << 1) | (nes_pad_port2 & 1)
+    }
+}
+
+fn nes_poll() {
+    nes_sample()
+    nes_first1 = nes_sample1
+    nes_first2 = nes_sample2
+    nes_sample()
+    nes_second1 = nes_sample1
+    nes_second2 = nes_sample2
+    nes_sample()
+    // Three distinct results on one port keep its previous state.
+    if nes_first1 == nes_second1 {
+        nes_sample1 = nes_first1
+    } else {
+        if nes_sample1 != nes_first1 && nes_sample1 != nes_second1 { nes_sample1 = nes_pad1 }
+    }
+    if nes_first2 == nes_second2 {
+        nes_sample2 = nes_first2
+    } else {
+        if nes_sample2 != nes_first2 && nes_sample2 != nes_second2 { nes_sample2 = nes_pad2 }
+    }
+    nes_pressed1 = nes_sample1 & ~nes_pad1
+    nes_pressed2 = nes_sample2 & ~nes_pad2
+    nes_released1 = nes_pad1 & ~nes_sample1
+    nes_released2 = nes_pad2 & ~nes_sample2
+    nes_pad1 = nes_sample1
+    nes_pad2 = nes_sample2
+}
+
+// The one-byte publication flag transfers ownership of OAM and staged PPU
+// values to the interrupt. Never update the shared buffers while it is set.
+fn nes_video_on() -> bool {
+    if nes_running != 0 || nes_pending != 0 { return false }
+    nes_running = 1
+    nes_pending = 1
+    nes_latch = nes_status_port
+    nes_ctrl_port = nes_ctrl
+    return true
+}
+
+fn nes_publish() -> bool {
+    if nes_running == 0 || nes_pending != 0 { return false }
+    nes_pending = 1
+    return true
+}
+
+fn nes_wait() {
+    while nes_pending != 0 {}
+}
+
+fn nes_video_off() -> bool {
+    if nes_pending != 0 { return false }
+    if nes_running == 0 { return true }
+    nes_stopping = 1
+    nes_pending = 1
+    nes_wait()
+    return true
+}
+
+// NMI-only pair. Put optional VRAM or mapper work between the calls.
+@reads(nes_frame,nes_pending,nes_status_port)
+@writes(nes_frame,nes_nmi_latch,nes_oam_addr_port,nes_dma_port)
+@noalias(nes_frame,nes_pending,nes_oam,nes_status_port,nes_oam_addr_port,nes_dma_port)
+fn nes_nmi_begin() -> bool {
+    nes_frame +%= 1
+    if nes_pending == 0 { return false }
+    nes_nmi_latch = nes_status_port
+    nes_oam_addr_port = 0
+    nes_dma_port = hi(addr(nes_oam))
+    return true
+}
+
+@reads(nes_scroll_x,nes_scroll_y,nes_stopping,nes_ctrl,nes_mask)
+@writes(nes_scroll_port,nes_mask_port,nes_ctrl_port,nes_stopping,nes_running,nes_pending)
+fn nes_nmi_end() {
+    nes_scroll_port = nes_scroll_x
+    nes_scroll_port = nes_scroll_y
+    if nes_stopping != 0 {
+        nes_mask_port = 0
+        nes_ctrl_port = 0
+        nes_stopping = 0
+        nes_running = 0
+    } else {
+        nes_ctrl_port = nes_ctrl
+        nes_mask_port = nes_mask
+    }
+    nes_pending = 0
+}

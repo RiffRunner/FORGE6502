@@ -1,0 +1,23 @@
+// Simulate a 16-phase particle update. The common light step moves one
+// particle. A wrap performs bookkeeping instead. Both counts must survive.
+target nes { mapper = nrom max_zp = 35 max_prg = 256 }
+zp phase: u8 = 0
+zp moves: u8 = 0
+zp wraps: u8 = 0
+
+@reset
+fn main() {
+    label measure
+    loop {
+        if phase & 15 != 0 {
+            moves +%= 1
+        } else {
+            wraps +%= 1
+        }
+        phase +%= 1
+        if phase == 0 {
+            label done
+            loop {}
+        }
+    }
+}

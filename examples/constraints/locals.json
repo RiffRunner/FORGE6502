@@ -1,0 +1,4 @@
+[{"name":"preserve parent across sibling calls","steps":[
+    {"until":"computed","expect":"score == 46"},
+    {"expect":"cpu.sp == 255"}
+]}]

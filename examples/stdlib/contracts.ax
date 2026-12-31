@@ -1,0 +1,179 @@
+// Cartridge-level regression for library boundaries. Separate from gameplay.
+target nes {
+    mapper = mmc3
+    prg = 64KiB
+    chr = 16KiB
+    mirroring = vertical
+}
+
+include "std/nes.ax"
+include "std/vram.ax"
+include "std/mmc3.ax"
+
+@bank(2) @at($A000) rom source_a: [u8; 4] = [$A1,$A2,$A3,$A4]
+@bank(3) @at($A000) rom source_b: [u8; 4] = [$B1,$B2,$B3,$B4]
+asm {
+    .chr 4
+    .byte $44
+    .chr 8
+    .byte $88
+}
+
+zp cases: u8
+zp failures: u8
+zp first_failed: u8
+zp nmi_failures: u8
+zp armed: u8
+zp preemptions: u8
+zp first_byte: u8
+zp remapped_byte: u8
+zp queued_before: u8
+zp reserved_oam: u8
+zp observed_pending: u8
+zp original_ctrl: u8
+zp draft_frame: u8
+@at($6000) sram scratch: u8
+
+fn check(condition: bool) {
+    cases +%= 1
+    if !condition {
+        if failures == 0 { first_failed = cases }
+        failures +%= 1
+    }
+}
+
+@nmi
+fn transfer() {
+    if nes_nmi_begin() {
+        if armed != 0 {
+            if mmc3_selector == 7 { preemptions +%= 1 }
+            if mmc3_nmi_chr(0, 1) { nmi_failures +%= 1 }
+            if mmc3_nmi_chr(2, 16) { nmi_failures +%= 1 }
+            if !mmc3_nmi_chr(2, 8) { nmi_failures +%= 1 }
+        }
+        vram_flush()
+        nes_nmi_end()
+    }
+}
+
+@reset
+fn exercise() {
+    nes_boot()
+    cases = 0
+    failures = 0
+    first_failed = 0
+    nmi_failures = 0
+    armed = 0
+    preemptions = 0
+    check(!nes_publish())
+    check(!mmc3_init(3, 8))
+    check(!mmc3_init(8, 7))
+    check(!mmc3_init(8, 12))
+    check(mmc3_init(8, 16))
+    check(!mmc3_prg_8000(8))
+    check(!mmc3_prg_a000(8))
+    check(!mmc3_chr(0, 1))
+    check(!mmc3_chr(6, 0))
+    check(!mmc3_chr(5, 16))
+    check(mmc3_prg_a000(2))
+    first_byte = source_a[0]
+    mmc3_ram_enable(true)
+    scratch = $5A
+    mmc3_ram_enable(false)
+    scratch = $A5
+    check(scratch == $5A)
+    mmc3_ram_disable()
+
+    check(!nes_fill($1FFF, 1, 1))
+    check(!nes_fill($2FFF, 1, 2))
+    check(!nes_fill($2000, 1, 0))
+    check(!nes_fill($2000, 1, $FFFF))
+    check(nes_fill($2000, 0, 1024))
+    check(!nes_palette(32, 0))
+    check(!nes_palette(1, 64))
+    check(nes_palette(1, $2C))
+    check(nes_patterns(1, 1))
+    check(!nes_patterns(2, 1))
+    check(nes_scroll(511, 479))
+    check(!nes_scroll(512, 0))
+    check(!nes_scroll(0, 480))
+    original_ctrl = nes_ctrl
+    check(!nes_sprite(64, 0, 5, 1, 0))
+    check(!nes_sprite(0, 0, 0, 1, 0))
+    check(!nes_sprite(0, 0, 240, 1, 0))
+    check(nes_sprite(63, 208, 239, 9, $FF))
+    check(!nes_hide(64))
+    reserved_oam = nes_oam[254]
+
+    check(vram_reset())
+    check(!vram_put($1FFF, 1))
+    check(!vram_put($3F00, 1))
+    check(!vram_metatile($201F, 1))
+    check(!vram_metatile($23A0, 1))
+    check(!vram_metatile($2000, $EF))
+    check(!vram_metatile($2000, $F1))
+    check(!vram_copy($2000, ptr8($4016), 1, false))
+    check(!vram_copy($2000, ptr8($BFFE), 4, false))
+    check(!vram_copy($201D, addr(source_a), 4, false))
+    check(!vram_copy($2380, addr(source_a), 4, true))
+    check(!vram_copy($2000, addr(source_a), 0, true))
+    check(!vram_copy($2000, addr(source_a), 13, false))
+    check(vram_count == 0)
+    check(vram_metatile($239E, $EE))
+    check(vram_copy($2000, addr(source_a), 4, false))
+    check(vram_copy($2004, addr(source_a), 4, true))
+    check(!vram_put($23C0, 1))
+    check(!vram_metatile($2000, 1))
+    check(!vram_copy($2008, addr(source_a), 1, false))
+    queued_before = vram_count
+    // The queued bytes must outlive their original PRG mapping.
+    check(mmc3_prg_a000(3))
+    check(nes_layers(0))
+    check(nes_video_on())
+    nes_wait()
+    label guards_flushed
+    check(!nes_video_on())
+    check(!nes_palette(1, 0))
+    check(!nes_fill($2000, 3, 1))
+    // Spend a full NMI in the middle of building a frame. Neither the
+    // partially written OAM page nor the queued bytes belong to NMI yet.
+    check(vram_put($23C0, $55))
+    check(nes_sprite(63, 42, 77, 8, 1))
+    draft_frame = nes_frame
+    while draft_frame == nes_frame {}
+    label guards_draft
+    check(vram_count == 1)
+    check(nes_pending == 0)
+    check(nes_publish())
+    observed_pending = nes_pending
+    check(!nes_publish())
+    check(!nes_video_off())
+    check(!nes_patterns(0, 0))
+    check(!nes_scroll(0, 0))
+    check(!nes_hide(63))
+    check(!nes_clear_oam())
+    check(!nes_sprite(0, 0, 1, 1, 0))
+    check(!vram_reset())
+    check(!vram_put($23C0, $AA))
+    nes_wait()
+    label guards_committed
+
+    // Force an actual NMI between the selector and data writes. Its CHR
+    // change must restore selector 7 before the foreground completes.
+    check(mmc3_prg_a000(2))
+    mmc3_selector = 7
+    mmc3_select_port = 7
+    armed = 1
+    check(nes_publish())
+    nes_wait()
+    armed = 0
+    mmc3_data_port = 3
+    remapped_byte = source_b[0]
+    mmc3_bank_a000 = 3
+    mmc3_selector = 6
+    mmc3_select_port = 6
+    check(nes_video_off())
+    check(nes_fill($23C1, $CC, 1))
+    label guards_done
+    loop {}
+}

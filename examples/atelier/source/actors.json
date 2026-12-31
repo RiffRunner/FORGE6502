@@ -1,0 +1,13 @@
+{
+  "mode": "sprite",
+  "frame_width": 16,
+  "frame_height": 16,
+  "max_frames": 12,
+  "table": 1,
+  "palette": [[15, 12, 44, 48], [15, 21, 37, 48], [15, 27, 43, 48]],
+  "max_sprites": 4,
+  "max_sprites_per_scanline": 2,
+  "max_tiles": 40,
+  "max_chr_bytes": 640,
+  "strict": true
+}

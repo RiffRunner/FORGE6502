@@ -1,0 +1,49 @@
+// CPU page $0A mirrors $02. Sprite DMA observes $0200-$02FF.
+// The score calculation touches only zero page and page three.
+target nes { mapper = nrom region = ntsc }
+@access(write) reg display: u8 = $2000
+@access(read) reg status: u8 = $2002
+@access(write) reg start_oam: u8 = $2003
+@access(write) reg dma: u8 = $4014
+
+@at($0200) @page ram sprites: [u8; 256]
+@at($08) zp meter: u8 = 255
+@at($09) zp bonus: u8 = 37
+@at($0A) zp score: u8
+@at($0320) ram phase: u8 = 129
+@at($0340) ram next: u8
+zp epoch: u8 = 0
+zp sink: u8
+
+@nmi @cycles(max=600)
+@reads(epoch) @writes(start_oam,dma,epoch)
+fn paint() {
+    start_oam = 0
+    dma = $0A
+    epoch +%= 1
+}
+
+@noinline @cycles(max=160)
+@reads(meter,phase,bonus)
+@writes(meter,phase,score,next)
+@noalias(meter,phase,score,next,bonus,sprites)
+fn settle() {
+    score = bonus +% (meter >> 1) +% (meter & 1)
+    meter >>= 1
+    next = bonus +% ((phase >> 1) | $80) +% (phase & 1)
+    phase = (phase >> 1) | $80
+}
+
+@reset fn boot() {
+    display = 0
+    sink = status
+    while (status & $80) == 0 {}
+    while (status & $80) == 0 {}
+    pack(sprites, 0, 23, 4, 1, 125)
+    display = $80
+    while epoch == 0 {}
+    label begin_score
+    settle()
+    label done_score
+    loop {}
+}

@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Silent DMC fetches overlap OAM without missing VBlank",
+    "steps": [
+      {"frames": 10, "max_nmi": 640, "min_vblank_dots": 4800}
+    ]
+  }
+]

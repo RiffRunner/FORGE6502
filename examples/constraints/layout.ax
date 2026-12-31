@@ -1,0 +1,26 @@
+// The worker has a hard 16-cycle limit. At $80F0 the indexed read
+// crosses a page. --placement-search 100 can move pixels to $8100.
+target nes { mapper=nrom prg=32KiB chr=8KiB }
+@at($0200) ram sprite_y: u8
+@reset @bank(0) @at($8000)
+fn boot() {
+    update_sprite()
+    loop {}
+}
+
+@bank(0) @at($8010) @cycles(max=16) @stack(max=0)
+fn update_sprite() {
+    asm {
+        ldx #$ff
+        lda pixels,x
+        sta sprite_y
+    }
+}
+
+asm {
+    .bank 0, $80ef
+    .byte $00
+    .pack fixed
+    pixels: .res 256,$7e
+    .endpack
+}

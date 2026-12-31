@@ -1,0 +1,96 @@
+// One horizontal split on a standard MMC3. Include std/nes.ax and
+// std/mmc3.ax first. Keep this module and the NMI in the fixed $E000 bank.
+// It owns the IRQ vector and $C000/$C001/$E000/$E001. No other IRQ source.
+reg mmc3_irq_latch_port: u8 = $C000
+reg mmc3_irq_reload_port: u8 = $C001
+reg mmc3_irq_enable_port: u8 = $E001
+
+const MMC3_SPLIT_MIN: u8 = 8
+const MMC3_SPLIT_MAX: u8 = 232
+
+zp mmc3_irq_next: u8
+zp mmc3_irq_next_x: u8
+zp mmc3_irq_live: u8
+zp mmc3_irq_live_x: u8
+zp mmc3_irq_fired: u8
+
+// Call after nes_boot and mmc3_init with IRQ masked and video off. CLI
+// is intentional. Leave APU frame IRQ, DMC IRQ and other IRQ sources off.
+@only(foreground)
+fn mmc3_irq_start() -> bool {
+    if nes_pending != 0 || nes_running != 0 { return false }
+    mmc3_irq_disable_port = 0
+    mmc3_irq_next = 0
+    mmc3_irq_next_x = 0
+    mmc3_irq_live = 0
+    mmc3_irq_live_x = 0
+    mmc3_irq_fired = 0
+    asm {
+        cli
+    }
+    return true
+}
+
+// Stage the first full row of the lower strip and its horizontal scroll.
+// Reserve one flat-colour row immediately above it for the fine-X change.
+// Required top state: $88, both layers enabled and zero X/Y scroll.
+@only(foreground)
+fn mmc3_split(mmc3_first_row: u8, mmc3_lower_x: u8) -> bool {
+    if nes_pending != 0 { return false }
+    if mmc3_first_row < MMC3_SPLIT_MIN || mmc3_first_row > MMC3_SPLIT_MAX { return false }
+    if nes_ctrl != $88 || (nes_mask & $18) != $18 { return false }
+    if nes_scroll_x != 0 || nes_scroll_y != 0 { return false }
+    mmc3_irq_next_x = mmc3_lower_x
+    mmc3_irq_next = mmc3_first_row -% 1
+    return true
+}
+
+@only(foreground)
+fn mmc3_split_off() -> bool {
+    if nes_pending != 0 { return false }
+    mmc3_irq_next = 0
+    return true
+}
+
+// Call once per NMI after nes_nmi_begin and any queued PPU writes.
+// This replaces nes_nmi_end. A missed publication must still restore the
+// top and rearm the last complete split without exposing a partial draft.
+@only(nmi)
+fn mmc3_irq_end() {
+    mmc3_irq_disable_port = 0
+    if nes_pending != 0 {
+        mmc3_irq_live = 0
+        if nes_stopping == 0 && nes_ctrl == $88 && (nes_mask & $18) == $18 {
+            if nes_scroll_x == 0 && nes_scroll_y == 0 {
+                mmc3_irq_live_x = mmc3_irq_next_x
+                mmc3_irq_live = mmc3_irq_next
+            }
+        }
+        nes_nmi_end()
+    } else {
+        if mmc3_irq_live != 0 {
+            nes_nmi_latch = nes_status_port
+            nes_scroll_port = 0
+            nes_scroll_port = 0
+        }
+    }
+    if mmc3_irq_live != 0 {
+        mmc3_irq_latch_port = mmc3_irq_live
+        mmc3_irq_reload_port = 0
+        mmc3_irq_enable_port = 0
+    }
+}
+
+// One-shot. No $8000/$8001 writes, no bank changes. The preceding NMI
+// left the PPU write latch ready for the first of these two scroll writes.
+@irq
+@cycles(max=96)
+@stack(max=6)
+fn mmc3_irq_service() {
+    mmc3_irq_disable_port = 0
+    if mmc3_irq_live != 0 {
+        nes_scroll_port = mmc3_irq_live_x
+        nes_scroll_port = 0
+        mmc3_irq_fired +%= 1
+    }
+}

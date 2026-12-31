@@ -1,0 +1,13 @@
+[
+  {"name":"packed fields and arithmetic from two bytes","steps":[
+    {"until":"blended"},
+    {"expect":"masked == 164"},
+    {"expect":"shifted == 6"},
+    {"expect":"parity == 250"},
+    {"expect":"biased == 9"},
+    {"expect":"identity == 166"},
+    {"expect":"bit_sum == 0"},
+    {"expect":"ground == 166"},
+    {"expect":"object == 92"}
+  ]}
+]

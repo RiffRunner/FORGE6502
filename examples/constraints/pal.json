@@ -1,0 +1,8 @@
+[
+  {
+    "name": "Sprite page finishes before PAL refresh",
+    "steps": [
+      {"frames":10, "max_nmi":2680, "no_late_ppu":true, "no_pal_oam_overlap":true}
+    ]
+  }
+]

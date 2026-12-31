@@ -1,0 +1,84 @@
+// Cloudwake. Carry three parcels through the floating isles.
+// Ordinary MMC3 with a 512 KiB program ROM and 8 KiB of CHR RAM.
+target nes {
+    mapper = mmc3
+    prg = 512KiB
+    chr = 0KiB
+    nes2 = false
+    region = ntsc
+    mirroring = vertical
+}
+
+include "std/nes.ax"
+include "std/mmc3.ax"
+include "std/mmc3_pages.ax"
+include "assets/horizon.pages.ax"
+
+assert horizon_page_count == 512
+include "art/sprites.ax"
+
+@bank(62) rom islands: [u8; 1024] = incbin("art/map.nam")
+include "flight.ax"
+include "display.ax"
+
+// Start at the first tile of a 4 KiB scene. Bound the multiply before
+// selecting the high byte so page 256 cannot be mistaken for page zero.
+fn landscape() -> bool {
+    if chart >= 128 { return false }
+    if !nes_video_off() { return false }
+    local tile_slot: u8 = 0
+    current = u16(chart) << 2
+    while tile_slot < 4 {
+        label before_upload
+        if !horizon_upload(current,tile_slot) { return false }
+        label after_upload
+        current +%= 1
+        tile_slot +%= 1
+    }
+    label chart_loaded
+    colors()
+    return true
+}
+
+@reset
+fn enter() {
+    nes_boot()
+    faults = 0
+    if !mmc3_init(64,8) { stop() }
+    mmc3_horizontal(false)
+    nes_patterns(0,1)
+    copy_table(addr(icons),$10,SPR_PAGES)
+    copy_table(addr(islands),$20,4)
+    chart = 0
+    mode = MAP
+    ledger_reset()
+    tick = 0
+    nes_channels_port = 9
+    pulse_sweep = 8
+    setup()
+    if !landscape() { stop() }
+    draw()
+    if !nes_video_on() { stop() }
+    loop {
+        nes_wait()
+        label ready
+        nes_poll()
+        label act
+        controls()
+        effects_tick()
+        label paint
+        draw()
+        label publish
+        if nes_running == 0 {
+            if !nes_video_on() { stop() }
+        } else {
+            if !nes_publish() { stop() }
+        }
+    }
+}
+
+fn stop() {
+    faults +%= 1
+    label fault
+    loop {}
+}

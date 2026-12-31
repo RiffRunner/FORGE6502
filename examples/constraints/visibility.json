@@ -1,0 +1,18 @@
+[
+  {"name":"score after mirrored sprite DMA", "steps":[
+    {"until":"done_score"},
+    {"expect":"epoch == 1"},
+    {"expect":"meter == 127"},
+    {"expect":"bonus == 37"},
+    {"expect":"score == 165"},
+    {"expect":"phase == 192"},
+    {"expect":"next == 230"},
+    {"expect":"oam[0] == 23"},
+    {"expect":"oam[1] == 4"},
+    {"expect":"oam[2] == 1"},
+    {"expect":"oam[3] == 125"},
+    {"frames":4,"max_nmi":600,"no_late_ppu":true},
+    {"expect":"epoch >= 4"},
+    {"expect":"oam[3] == 125"}
+  ]}
+]

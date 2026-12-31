@@ -1,0 +1,51 @@
+// Optional full-batch path. Include std/nes.ax and std/vram.ax first.
+// In NMI, call this in place of vram_flush() after nes_nmi_begin().
+// Keep every address pair and payload write in the original queue order.
+assert VRAM_LIMIT == 12
+
+@only(nmi)
+fn vram_flush_burst() {
+    if nes_pending == 0 { return }
+    if vram_count != VRAM_LIMIT {
+        vram_flush()
+        return
+    }
+    nes_addr_port = vram_high[0]
+    nes_addr_port = vram_low[0]
+    nes_data_port = vram_byte[0]
+    nes_addr_port = vram_high[1]
+    nes_addr_port = vram_low[1]
+    nes_data_port = vram_byte[1]
+    nes_addr_port = vram_high[2]
+    nes_addr_port = vram_low[2]
+    nes_data_port = vram_byte[2]
+    nes_addr_port = vram_high[3]
+    nes_addr_port = vram_low[3]
+    nes_data_port = vram_byte[3]
+    nes_addr_port = vram_high[4]
+    nes_addr_port = vram_low[4]
+    nes_data_port = vram_byte[4]
+    nes_addr_port = vram_high[5]
+    nes_addr_port = vram_low[5]
+    nes_data_port = vram_byte[5]
+    nes_addr_port = vram_high[6]
+    nes_addr_port = vram_low[6]
+    nes_data_port = vram_byte[6]
+    nes_addr_port = vram_high[7]
+    nes_addr_port = vram_low[7]
+    nes_data_port = vram_byte[7]
+    nes_addr_port = vram_high[8]
+    nes_addr_port = vram_low[8]
+    nes_data_port = vram_byte[8]
+    nes_addr_port = vram_high[9]
+    nes_addr_port = vram_low[9]
+    nes_data_port = vram_byte[9]
+    nes_addr_port = vram_high[10]
+    nes_addr_port = vram_low[10]
+    nes_data_port = vram_byte[10]
+    nes_addr_port = vram_high[11]
+    nes_addr_port = vram_low[11]
+    nes_data_port = vram_byte[11]
+    vram_read = VRAM_LIMIT
+    vram_count = 0
+}

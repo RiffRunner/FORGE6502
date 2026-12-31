@@ -1,0 +1,21 @@
+// SL-5020B, NES 2.0 mapper 12 submapper 0. This latch is separate
+// from the MMC3A-compatible register set. Initialize after every reset.
+// For the inner 256-page window use std/mmc3.ax with mmc3_init(64,256).
+assert target_mapper() == 12
+assert target_chr_kib() == 512
+
+@access(write) reg sl5020b_outer_port: u8 = $4132
+
+// Select upper pages 256..511 independently for each PPU pattern table.
+// D0 controls $0000..$0FFF and D4 controls $1000..$1FFF, even when the
+// MMC3 CHR mode changes. Perform exactly one visible mapper write.
+@writes(sl5020b_outer_port)
+fn sl5020b_select(sl_low: bool, sl_high: bool) {
+    if sl_low {
+        if sl_high { sl5020b_outer_port = $11 }
+        else { sl5020b_outer_port = $01 }
+    } else {
+        if sl_high { sl5020b_outer_port = $10 }
+        else { sl5020b_outer_port = $00 }
+    }
+}

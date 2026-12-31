@@ -1,0 +1,28 @@
+// Recombine two independent packed byte values.
+target nes { mapper = nrom }
+@at($00) zp ground: u8 = $A6
+@at($01) zp object: u8 = $5C
+zp masked: u8
+zp shifted: u8
+zp parity: u8
+zp biased: u8
+zp identity: u8
+zp bit_sum: u8
+
+@cycles(max=200)
+fn blend() {
+    masked = (ground & $FC) | (object & 3)
+    shifted = ground & ((object & $3E) >> 1)
+    parity = (ground | object) & (~(ground & object))
+    biased = ground +% (object +% 7)
+    identity = (ground & object) | (ground & ~object)
+    bit_sum = (ground +% (object ^ 1 ^ 1)) & 4
+}
+
+@reset
+fn boot() {
+    label begin_blend
+    blend()
+    label blended
+    loop {}
+}
