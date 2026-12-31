@@ -2,7 +2,7 @@
 
 Build NES games in **AXIOM** or 6502 assembly. The Windows app combines Studio, the compiler, an assembler and linker, a cartridge builder, an emulator, the Probe debugger, and a gameplay test runner. It also works from PowerShell and exposes a [JSON Lines interface](docs/protocol.md).
 
-**[Download Preview 1 for Windows x64](https://github.com/RiffRunner/FORGE6502/releases/download/v0.1.0-preview.1/FORGE6502-Windows-x64.zip)** · [First game](docs/start.md) · [AXIOM for AI agents](#why-axiom-is-ai-centric) · [CC65 comparison](#how-many-cpu-cycles-did-the-axiom-port-save)
+**[Download Preview 1 for Windows x64](https://github.com/RiffRunner/FORGE6502/releases/download/v0.1.0-preview.1/FORGE6502-Windows-x64.zip)** · [Coding agent quickstart](#start-a-game-with-a-coding-agent) · [First game](docs/start.md) · [Why AXIOM](#why-axiom-is-ai-centric) · [CC65 comparison](#how-many-cpu-cycles-did-the-axiom-port-save)
 
 ![Studio editing Startrail in AXIOM, with the game preview, cartridge usage and free RAM beside the source](docs/screenshots/studio-code.png)
 
@@ -18,6 +18,49 @@ This engineering preview focuses on NTSC. Verify hardware-sensitive code on your
 | [![Startrail’s nametable, tile picker and color groups](docs/screenshots/studio-scene.png)](docs/screenshots/studio-scene.png) | [![A headless test checking ship coordinates, sprites and palette memory](docs/screenshots/studio-tests.png)](docs/screenshots/studio-tests.png) |
 
 </details>
+
+## Start a game with a coding agent
+
+1. Extract `forge.exe` into a folder where you can create projects. Open PowerShell in that folder and run the command below to create a playable MMC3 game.
+
+   ```powershell
+   .\forge.exe new "My Game" --example mmc3
+   ```
+
+2. Open **My Game** as the working folder in Codex or another coding agent. Start a fresh session with access to the project files and PowerShell. The prompt uses `..\forge.exe` because the executable is one folder above the game. If you already have a project elsewhere, substitute the path to your executable and adapt the goal to your game.
+3. **Copy this prompt** into the session. Replace the second paragraph with your own feature idea whenever you're ready.
+
+```text
+This folder contains my NES game. Edit it in AXIOM (.ax) using FORGE6502.
+
+Add a recenter control to the MMC3 starter. Pressing Start should return
+the ship to (120, 112) once, even if a direction is held. On the next frame
+the ship can move again while Start is held. Keep the current speed and color.
+
+Read Forge.toml, main.ax, README.md and tests.json first. Preserve my other
+edits, the NTSC cartridge layout and the existing A and B controls.
+Use PowerShell from the game folder. Learn the syntax and library calls
+from the installed compiler before writing code.
+
+..\forge.exe context --compact --max-tokens 2000
+..\forge.exe doc axiom
+..\forge.exe doc mmc3
+..\forge.exe doc std/nes.ax
+..\forge.exe doc std/mmc3.ax
+..\forge.exe doc tests
+
+Run the existing tests first. Add a regression test in tests.json that
+fails before the change. Implement the feature in main.ax, then run
+
+..\forge.exe check --json
+..\forge.exe build --json
+..\forge.exe test --headless --json
+
+Fix any regressions without weakening the original tests. Report the
+changed files, ROM path, test results and how I can try it in Studio.
+```
+
+**Try it yourself.** From PowerShell inside `My Game`, run `..\forge.exe studio .` and press **F5**. Move away from the center, then hold **Enter** (NES Start) and **Right** together. The ship should snap to the center once and keep flying right. Press **Esc** to return to Studio and **F7** to rerun the tests.
 
 ## Why AXIOM is AI-centric
 
