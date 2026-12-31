@@ -21,46 +21,70 @@ This engineering preview focuses on NTSC. Verify hardware-sensitive code on your
 
 ## Start a game with a coding agent
 
-1. Extract `forge.exe` into a folder where you can create projects. Open PowerShell in that folder and run the command below to create a playable MMC3 game.
+**Starting from scratch?** Open an empty working folder in Codex or another coding agent on Windows x64. Paste the prompt below and allow the agent to download and run [FORGE6502 Preview 1](https://github.com/RiffRunner/FORGE6502/releases/tag/v0.1.0-preview.1). The AXIOM compiler is built into `forge.exe`. The agent can create a playable MMC3 project in a new `My Game` subfolder.
 
-   ```powershell
-   .\forge.exe new "My Game" --example mmc3
-   ```
-
-2. Open **My Game** as the working folder in Codex or another coding agent. Start a fresh session with access to the project files and PowerShell. The prompt uses `..\forge.exe` because the executable is one folder above the game. If you already have a project elsewhere, substitute the path to your executable and adapt the goal to your game.
-3. **Copy this prompt** into the session. Replace the second paragraph with your own feature idea whenever you're ready.
+**Already have a game?** Open its folder instead. The same prompt reuses your project. Replace the example feature with your own idea if you like.
 
 ```text
-This folder contains my NES game. Edit it in AXIOM (.ax) using FORGE6502.
+Help me build an NES game in AXIOM (.ax) using FORGE6502 on Windows.
+Use PowerShell and work directly in this workspace.
+
+First look for Forge.toml or main.ax here and in "My Game". Reuse an
+existing game. If the choice is unclear, ask me which project to use.
+
+Find my existing FORGE6502 forge.exe in the workspace, the game's parent
+folder or a location I specify. If I don't have it, download Preview 1
+from the official GitHub release page
+https://github.com/RiffRunner/FORGE6502/releases/tag/v0.1.0-preview.1
+
+Use this Windows x64 ZIP, which includes the AXIOM compiler and Studio
+https://github.com/RiffRunner/FORGE6502/releases/download/v0.1.0-preview.1/FORGE6502-Windows-x64.zip
+
+Before extracting it, verify the ZIP with Get-FileHash -Algorithm SHA256.
+Stop if the hash differs from this value
+8db3527c4c1c525da8bf34671337d89be91301643b3f4875165af1ae79ba12c4
+
+If downloaded, extract forge.exe into the working folder without
+overwriting any files. Set $forge to the absolute path of the executable.
+Confirm this command identifies FORGE6502 before continuing.
+
+& $forge version --json
+
+Only if there is no existing game, run this from the working folder
+& $forge new "My Game" --example mmc3 --json
+
+Switch to the game folder containing Forge.toml. Keep using the absolute
+path in $forge. Read Forge.toml, main.ax, README.md and tests.json.
+Preserve my other edits, cartridge layout and existing controls.
+
+Learn the syntax and library calls from the installed compiler.
+
+& $forge context --compact --max-tokens 2000
+& $forge doc axiom
+& $forge doc mmc3
+& $forge doc std/nes.ax
+& $forge doc std/mmc3.ax
+& $forge doc tests
+
+Example feature for the MMC3 starter
 
 Add a recenter control to the MMC3 starter. Pressing Start should return
 the ship to (120, 112) once, even if a direction is held. On the next frame
 the ship can move again while Start is held. Keep the current speed and color.
 
-Read Forge.toml, main.ax, README.md and tests.json first. Preserve my other
-edits, the NTSC cartridge layout and the existing A and B controls.
-Use PowerShell from the game folder. Learn the syntax and library calls
-from the installed compiler before writing code.
-
-..\forge.exe context --compact --max-tokens 2000
-..\forge.exe doc axiom
-..\forge.exe doc mmc3
-..\forge.exe doc std/nes.ax
-..\forge.exe doc std/mmc3.ax
-..\forge.exe doc tests
-
-Run the existing tests first. Add a regression test in tests.json that
+Run & $forge test --headless --json first. Add a test in tests.json that
 fails before the change. Implement the feature in main.ax, then run
 
-..\forge.exe check --json
-..\forge.exe build --json
-..\forge.exe test --headless --json
+& $forge check --json
+& $forge build --json
+& $forge test --headless --json
 
 Fix any regressions without weakening the original tests. Report the
-changed files, ROM path, test results and how I can try it in Studio.
+changed files, ROM path, test results and the exact command to open this
+game in Studio using the executable you found or downloaded.
 ```
 
-**Try it yourself.** From PowerShell inside `My Game`, run `..\forge.exe studio .` and press **F5**. Move away from the center, then hold **Enter** (NES Start) and **Right** together. The ship should snap to the center once and keep flying right. Press **Esc** to return to Studio and **F7** to rerun the tests.
+**Try it yourself.** For a fresh setup, run `.\forge.exe studio "My Game"` from the original working folder and press **F5**. Move away from the center, then hold **Enter** (NES Start) and **Right** together. The ship should snap to the center once and keep flying right. Press **Esc** to return to Studio and **F7** to rerun the tests.
 
 ## Why AXIOM is AI-centric
 
